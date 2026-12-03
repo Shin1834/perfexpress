@@ -14,7 +14,8 @@
   #entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
   #entete .titre { font-size: .8rem; }
   #badge { font-size: .9rem; }
-  #barre { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin-bottom: 12px; }
+  #barre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: .9rem; margin-bottom: 10px; }
+  #b-rang { font-weight: 700; color: var(--accent); }
   .ecran { animation: entree .2s ease-out; }
   @keyframes entree { from { opacity: 0; transform: translateY(6px); } }
   @media (prefers-reduced-motion: reduce) { .ecran { animation: none; } }
@@ -37,6 +38,47 @@
   #retour-explication { color: var(--doux); }
   .voile { position: fixed; inset: 0; background: rgba(10,12,18,.92); display: grid; place-items: center; text-align: center; padding: 24px; z-index: 5; }
   .voile .titre { font-size: 1.1rem; line-height: 1.8; }
+
+  /* Bandeaux d'effets, place, entraide */
+  .bandeau-fx { border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2a1d10; border: 2px solid var(--accent); }
+  .bandeau-fx.bonus { background: #10281c; border-color: var(--ok); }
+  .bandeau-fx.malus { background: #2a1014; border-color: var(--ko); }
+  .bandeau-fx .nom-fx { font-family: var(--police-titre); font-size: .72rem; line-height: 1.6; }
+  .bandeau-fx .detail { font-size: .85rem; color: var(--doux); }
+  .jauge { height: 5px; background: #ffffff22; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .jauge > div { height: 100%; background: currentColor; width: 100%; }
+  #aide { border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2b2410; border: 2px dashed var(--jaune); font-size: .9rem; }
+  #aide b { font-family: var(--police-titre); font-size: .7rem; color: var(--jaune); display: block; margin-bottom: 4px; line-height: 1.6; }
+  #annonce { position: fixed; left: 50%; top: 10px; transform: translate(-50%, -140%); z-index: 8; max-width: 92vw;
+    background: var(--accent); color: #10131a; font-family: var(--police-titre); font-size: .75rem; line-height: 1.7;
+    padding: 12px 16px; border-radius: 12px; text-align: center; box-shadow: 0 6px 20px #0008; transition: transform .45s cubic-bezier(.2,1.4,.4,1); }
+  #annonce.montre { transform: translate(-50%, 0); }
+  #annonce.baisse { background: #9aa4b8; }
+  @media (prefers-reduced-motion: reduce) { #annonce { transition: none; } }
+
+  /* Cartes et vote */
+  .cartes { display: grid; gap: 8px; margin-top: 10px; }
+  .cartes button { text-align: left; padding: 10px 12px; border: 2px solid transparent; }
+  .cartes button.bonus, .cartes button.soi { background: #17402b; }
+  .cartes button.malus, .cartes button.tete, .cartes button.moitie { background: #4a1a20; }
+  .cartes button.choisi { border-color: #fff; }
+  .cartes .nom-carte { font-family: var(--police-titre); font-size: .7rem; display: block; margin-bottom: 4px; line-height: 1.6; }
+  .cartes .txt-carte { font-size: .85rem; }
+  .titre-cartes { font-family: var(--police-titre); font-size: .75rem; color: var(--accent); margin-top: 12px; line-height: 1.6; }
+
+  /* Effets */
+  #voile-effet { z-index: 6; }
+  #voile-effet .titre { color: var(--ko); }
+  #voile-effet.avert .titre { color: var(--jaune); }
+  #voile-effet.mv { background: radial-gradient(circle 90px at var(--x, 50%) var(--y, 40%), transparent 60%, rgba(0,0,0,.985) 100%); align-items: end; }
+  #voile-effet.mv .titre { color: var(--jaune); }
+  #voile-effet .jauge { width: 220px; margin: 12px auto 0; color: var(--ko); }
+  #nuages { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+  #nuages i { position: absolute; width: 62vw; height: 34vw; max-width: 340px; max-height: 190px; border-radius: 50%;
+    background: radial-gradient(ellipse at center, #e9edf3 0 45%, #d3d9e3cc 60%, transparent 72%); filter: blur(2px); }
+  #q-props.miroir button { transform: scaleX(-1); }
+  #q-props button.masque { visibility: hidden; }
+  #reglages { font-size: .8rem; color: var(--doux); background: none; padding: 4px 0; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -45,7 +87,12 @@
     <span class="titre">PERF<b>express</b></span>
     <span id="badge" class="pastille-equipe"></span>
   </div>
-  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes réponses : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span></div>
+  <button id="reglages" class="cache"></button>
+  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-rang"></span></div>
+  <div id="aide" class="cache"></div>
+  <div id="fx-equipe" class="bandeau-fx cache"></div>
+  <div id="fx-perso" class="bandeau-fx cache"></div>
+  <div id="fx-bonus" class="bandeau-fx bonus cache"></div>
 
   <!-- Erreur de lien -->
   <section id="e-lien" class="ecran carte cache">
@@ -59,6 +106,7 @@
     <p class="doux">Un téléphone pour deux : jouez en binôme, lisez la question ensemble avant de répondre.</p>
     <label for="pseudo">Vos prénoms ou un pseudo (facultatif)</label>
     <input id="pseudo" maxlength="24" autocomplete="off" placeholder="Ex. Julie & Marc">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--texte)"><input type="checkbox" id="reduits" style="width:auto"> Effets réduits (ni animation, ni son, ni vibreur)</label>
     <button id="monter" class="gros">Monter à bord</button>
     <details style="margin-top:14px"><summary class="doux">J'ai déjà un numéro de joueur (reconnexion)</summary>
       <label for="ancien-num">Numéro affiché sur l'ancien écran</label>
@@ -85,6 +133,11 @@
       <div id="retour-titre"></div>
       <div id="retour-voie"></div>
       <p id="retour-explication"></p>
+      <div id="choix-cartes" class="cache">
+        <div class="titre-cartes">CARTE GAGNÉE ! CHOISISSEZ :</div>
+        <div class="cartes" id="cartes"></div>
+        <div class="jauge" style="color:var(--accent)"><div id="jauge-cartes"></div></div>
+      </div>
       <button id="continuer" class="gros">Continuer</button>
     </div>
   </section>
@@ -105,6 +158,17 @@
   </section>
 </main>
 
+<div id="annonce"></div>
+<div id="nuages"></div>
+<div id="voile-effet" class="voile cache"><div><p class="titre" id="ve-titre"></p><p id="ve-texte"></p><p class="doux petit" id="ve-de"></p><div class="jauge"><div id="ve-jauge"></div></div></div></div>
+<div id="voile-vote" class="voile cache"><div style="width:100%;max-width:480px">
+  <p class="titre" style="color:var(--accent)">🔥 PALIER <span id="vote-palier"></span> FRANCHI !</p>
+  <p>Votez pour la carte de votre équipe :</p>
+  <div class="cartes" id="vote-cartes"></div>
+  <div class="jauge" style="color:var(--accent)"><div id="jauge-vote"></div></div>
+  <p class="doux petit" id="vote-msg"></p>
+</div></div>
+<div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><p class="doux">Regardez le grand écran : on revoit les questions les plus ratées. La manche suivante démarre bientôt.</p></div></div>
 <div id="voile-pause" class="voile cache"><div><p class="titre">PAUSE</p><p class="doux">La partie reprend dans un instant.</p></div></div>
 <div id="voile-connexion" class="voile cache"><div><p class="titre">Connexion…</p><p class="doux">Le jeu reprend tout seul dès le retour du réseau.</p></div></div>
 

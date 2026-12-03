@@ -13,6 +13,36 @@ export const EQUIPES = [
 /** Paliers d'équipe : bonnes réponses par téléphone. */
 export const PALIERS = [5, 8, 10];
 
+/**
+ * Catalogue des cartes (validé le 03/12/2026).
+ * type : bonus / malus (cartes individuelles, 1 carte toutes les 3 bonnes réponses) ; equipe (vote aux paliers).
+ * duree en ms ; bloquant = le téléphone visé ne peut pas répondre pendant l'effet.
+ * carte : texte montré au moment du choix ; subi : texte montré au téléphone qui reçoit l'effet.
+ */
+export const CARTES = {
+  B1: { nom: "Aiguillage", type: "bonus", poids: 3, carte: "Votre prochaine question n'aura que 3 propositions." },
+  B2: { nom: "Tunnel court", type: "bonus", poids: 3, duree: 30000, carte: "Votre téléphone est protégé des malus pendant 30 s.", subi: "Votre wagon est à l'abri des malus." },
+  B3: { nom: "Double voie", type: "bonus", poids: 1, carte: "Votre prochaine bonne réponse retire directement la question (+1 gare).", subi: "Votre prochaine bonne réponse retire la question." },
+  M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Des nuages masquent l'écran d'un adversaire (5 s).", subi: "Des nuages masquent votre écran." },
+  M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît (4 s de freinage).", subi: "Votre question est perdue. Une autre arrive." },
+  M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, bloquant: true, carte: "Un adversaire roule dans le noir pendant 8 s.", subi: "Touchez l'écran pour éclairer la voie." },
+  R30: { nom: "Ralentissement 30", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire arrivent une à une.", subi: "Les propositions arrivent une à une." },
+  ITCS: { nom: "Contre-sens", sigle: "ITCS", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire s'affichent en miroir (6 s).", subi: "Les propositions roulent à contre-sens." },
+  CF: { nom: "Arrêt absolu", type: "malus", duree: 10000, bloquant: true, carte: "Un adversaire est arrêté jusqu'à ce qu'un coéquipier réponde juste (10 s max.).", subi: "Une bonne réponse d'un coéquipier vous libère." },
+  E1: { nom: "Tunnel long", type: "equipe", cible: "soi", duree: 30000, carte: "Tout le train est à l'abri des malus pendant 30 s.", subi: "Tout le train est à l'abri des malus." },
+  E2: { nom: "TGV", type: "equipe", cible: "soi", duree: 30000, carte: "Pendant 30 s, chaque bonne réponse compte double.", subi: "Chaque bonne réponse compte double !" },
+  E5: { nom: "Travaux sur la voie", type: "equipe", cible: "tete", duree: 4000, carte: "L'équipe la mieux classée perd 2 gares.", subi: "Votre équipe perd 2 gares." },
+  E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "30 s : les équipes de tête voient les propositions 4 s après la question.", subi: "Les propositions arrivent 4 s après la question." },
+  E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe la mieux classée est arrêtée 8 s.", subi: "Circulations interrompues." }
+};
+export const AVERTISSEMENT_MS = 1500;
+export const CARTE_TOUTES_LES = 3;   // une carte individuelle toutes les 3 bonnes réponses
+export const CHOIX_CARTE_MS = 5000;
+export const VOTE_MS = 8000;
+
+/** « 1re », « 2e »… */
+export function rangTexte(r) { return r === 1 ? "1re" : `${r}e`; }
+
 /** Racine du site (…/perfexpress/), quelle que soit la page. */
 export const RACINE = new URL("..", import.meta.url).href;
 
@@ -63,7 +93,10 @@ export function debloquerSon() {
 }
 export function son(type) {
   if (!ctxAudio) return;
-  const notes = { juste: [660, 880], faux: [220, 165], palier: [523, 659, 784, 1047], depart: [392, 523] }[type] || [440];
+  const notes = {
+    juste: [660, 880], faux: [220, 165], palier: [523, 659, 784, 1047], depart: [392, 523],
+    malus: [180, 140, 110], carte: [784, 988], bonus: [523, 784], monte: [523, 659, 784], descend: [392, 330]
+  }[type] || [440];
   const t0 = ctxAudio.currentTime;
   notes.forEach((f, i) => {
     const o = ctxAudio.createOscillator(), g = ctxAudio.createGain();

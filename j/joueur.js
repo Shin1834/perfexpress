@@ -1,13 +1,19 @@
 // PERFexpress — page du téléphone (un binôme ou un joueur seul).
 import { fb, r } from "../js/firebase.js";
-import { PALIERS, idAleatoire, signal, lire, ecrire, debloquerSon, son } from "../js/commun.js";
+import {
+  EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
+  idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut
+} from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const P = (params.get("p") || "").replace(/[^a-z0-9]/gi, "");
 const E = Number(params.get("e"));
-const BLOCAGE_FAUX = 5000;   // mauvaise réponse : lire l'explication avant de continuer
+const BLOCAGE_FAUX = 5000;    // mauvaise réponse : lire l'explication avant de continuer
 const AFFICHAGE_JUSTE = 1200; // bonne réponse : passage automatique
+const EFFET_REDUIT_MS = 4000; // effets réduits : un malus visuel devient une simple attente
+const LTV_MS = 4000, R30_PAS = 1500;
+const maintenant = () => Date.now();
 
 const ECRANS = ["e-lien", "e-inscription", "e-attente", "e-question", "e-plus", "e-fin"];
 function montrer(id) { ECRANS.forEach((x) => $(x).classList.toggle("cache", x !== id)); }
@@ -17,6 +23,17 @@ let affichee = null;      // question à l'écran { n, ... }
 let attendRetour = false; // réponse envoyée, correction pas encore reçue
 let retourVisible = false;
 let enReserve = null;     // question suivante reçue pendant la correction
+let reduits = lire("pfx-reduits") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+let jetonProps = 0;       // annule les apparitions différées d'une question précédente
+let ralentir = false;     // R30 en attente pour la prochaine question
+
+/** Effets en cours. cle -> { code, debut, fin, de, bloquant, reduit, nuages } (horloge locale). */
+const effets = new Map();
+let bonus = null;         // { code, fin }
+
+function son(t) { if (!reduits) sonBrut(t); }
+function vibrer(ms) { if (!reduits && navigator.vibrate) navigator.vibrate(ms); }
+function nomEquipe(i) { const x = EQUIPES[i]; return x ? `${x.forme} Équipe ${x.nom}` : ""; }
 
 if (!P || !Number.isInteger(E) || E < 0 || E > 5) {
   montrer("e-lien");
@@ -35,15 +52,20 @@ async function init() {
   const b = $("badge");
   b.textContent = `${equipe.forme} Équipe ${equipe.nom}`;
   b.style.background = equipe.couleur;
+  $("reduits").checked = reduits;
   const memo = lire(`pfx-${P}-${E}`);
   if (memo) rejoindre(memo); else montrer("e-inscription");
 }
+
+$("reduits").addEventListener("change", () => { reduits = $("reduits").checked; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
+$("reglages").addEventListener("click", () => { reduits = !reduits; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
+function majReglages() { $("reglages").textContent = `Effets réduits : ${reduits ? "oui" : "non"} (toucher pour changer)`; }
 
 $("monter").addEventListener("click", async () => {
   debloquerSon();
   $("monter").disabled = true;
   const id = idAleatoire(12);
-  await fb.set(r(`parties/${P}/joueurs/${id}`), { equipe: E, pseudo: $("pseudo").value.trim().slice(0, 24), t: Date.now(), enLigne: true });
+  await fb.set(r(`parties/${P}/joueurs/${id}`), { equipe: E, pseudo: $("pseudo").value.trim().slice(0, 24), t: maintenant(), enLigne: true });
   ecrire(`pfx-${P}-${E}`, id);
   rejoindre(id);
 });
@@ -62,8 +84,12 @@ $("reprendre").addEventListener("click", async () => {
 function rejoindre(id) {
   monId = id;
   $("barre").classList.remove("cache");
+  $("reglages").classList.remove("cache");
+  majReglages();
   montrer("e-attente");
   const moi = r(`parties/${P}/joueurs/${id}`);
+  // Un clic n'importe où débloque le son (nécessaire après un rechargement de page).
+  document.addEventListener("pointerdown", debloquerSon, { once: true });
 
   // Présence : en ligne tant que la page est ouverte et connectée.
   fb.onValue(r(".info/connected"), (s) => {
@@ -90,6 +116,7 @@ function rejoindre(id) {
     meta = s.val() || {};
     statut = meta.statut || "accueil";
     $("voile-pause").classList.toggle("cache", statut !== "pause");
+    majIntermanche();
     if (statut === "fini") afficherFin();
   });
 
@@ -97,6 +124,7 @@ function rejoindre(id) {
     const q = s.val();
     if (!q || statut === "fini") return;
     if (affichee && q.n <= affichee.n) return;
+    if (q.frein) { attendRetour = false; retourVisible = false; enReserve = null; afficherQuestion(q); return; }
     if (attendRetour || retourVisible) { enReserve = q; return; }
     afficherQuestion(q);
   });
@@ -106,14 +134,26 @@ function rejoindre(id) {
     if (!v || !affichee || v.n !== affichee.n || !attendRetour) return;
     afficherRetour(v);
   });
+
+  ecouterEffets(id);
+  setInterval(tic, 200);
 }
 
+// ---------------------------------------------------------------- Questions
 function afficherQuestion(q) {
   affichee = q;
   enReserve = null;
+  jetonProps++;
   if (q.attente) { montrer("e-plus"); return; }
   montrer("e-question");
   $("e-retour").classList.add("cache");
+  if (q.frein) {
+    $("q-signal").replaceChildren();
+    $("q-signal-msg").textContent = "";
+    $("q-texte").textContent = "Freinage d'urgence… une autre question arrive.";
+    $("q-props").replaceChildren();
+    return;
+  }
   const sig = signal(q.nbOk || 0, q.seuil || 1);
   const sp = $("q-signal");
   sp.replaceChildren(...[0, 1].map((k) => { const i = document.createElement("i"); if (sig.feux[k]) i.className = sig.feux[k]; return i; }));
@@ -121,20 +161,32 @@ function afficherQuestion(q) {
   $("q-signal-msg").textContent = sig.message || sig.nom;
   $("q-texte").textContent = q.texte;
   const zone = $("q-props");
-  zone.replaceChildren(...q.props.map((txt, k) => {
+  const boutons = q.props.map((txt, k) => {
     const b = document.createElement("button");
     b.textContent = txt;
     b.addEventListener("click", () => repondre(k, b));
     return b;
-  }));
+  });
+  zone.replaceChildren(...boutons);
+  // LTV : propositions 4 s après la question ; R30 : une à une toutes les 1,5 s.
+  const base = actif("equipe:E6") ? LTV_MS : 0;
+  const pas = ralentir ? R30_PAS : 0;
+  ralentir = false;
+  if (base || pas) {
+    const jeton = jetonProps;
+    boutons.forEach((b, k) => {
+      b.classList.add("masque");
+      setTimeout(() => { if (jeton === jetonProps) b.classList.remove("masque"); }, base + k * pas);
+    });
+  }
 }
 
 function repondre(k, bouton) {
-  if (attendRetour || retourVisible || !affichee || statut !== "en_cours") return;
+  if (attendRetour || retourVisible || !affichee || statut !== "en_cours" || bouton.classList.contains("masque")) return;
   attendRetour = true;
   bouton.classList.add("choisi");
   $("q-props").querySelectorAll("button").forEach((b) => { b.disabled = true; });
-  fb.set(r(`parties/${P}/rep/${monId}`), { n: affichee.n, choix: k, t: Date.now() });
+  fb.set(r(`parties/${P}/rep/${monId}`), { n: affichee.n, choix: k, t: maintenant() });
 }
 
 function afficherRetour(v) {
@@ -142,6 +194,7 @@ function afficherRetour(v) {
   retourVisible = true;
   const boutons = $("q-props").querySelectorAll("button");
   boutons.forEach((b, k) => {
+    b.classList.remove("masque");
     if (k === v.bonne) b.classList.add("bonne");
     else if (b.classList.contains("choisi")) b.classList.add("fausse");
   });
@@ -151,24 +204,26 @@ function afficherRetour(v) {
   $("retour-voie").textContent = v.voieLibre ? "🟢 Voie libre : la question est acquise, votre train avance d'une gare !" : "";
   $("retour-explication").textContent = v.explication || "";
   $("e-retour").classList.remove("cache");
+  $("choix-cartes").classList.add("cache");
   son(v.juste ? "juste" : "faux");
-  if (!v.juste && navigator.vibrate) navigator.vibrate(120);
+  if (!v.juste) vibrer(120);
   const c = $("continuer");
+  if (!v.juste) setTimeout(() => c.scrollIntoView({ behavior: reduits ? "auto" : "smooth", block: "end" }), 50);
   if (v.juste) {
-    // Bonne réponse : pas de bouton, la question suivante arrive seule après un court affichage.
     c.classList.add("cache");
-    setTimeout(continuer, AFFICHAGE_JUSTE);
+    if (v.carte) proposerCartes(v.carte);
+    else setTimeout(continuer, AFFICHAGE_JUSTE);
     return;
   }
   c.classList.remove("cache");
-  const fin = Date.now() + BLOCAGE_FAUX;
+  const fin = maintenant() + BLOCAGE_FAUX;
   c.disabled = true;
-  const tic = () => {
-    const reste = Math.ceil((fin - Date.now()) / 1000);
-    if (reste > 0) { c.textContent = `Continuer (${reste})`; setTimeout(tic, 250); }
+  const tac = () => {
+    const reste = Math.ceil((fin - maintenant()) / 1000);
+    if (reste > 0) { c.textContent = `Continuer (${reste})`; setTimeout(tac, 250); }
     else { c.textContent = "Continuer"; c.disabled = false; }
   };
-  tic();
+  tac();
 }
 
 $("continuer").addEventListener("click", continuer);
@@ -181,11 +236,279 @@ function continuer() {
   else { $("q-texte").textContent = "Question suivante…"; $("q-props").replaceChildren(); }
 }
 
+// ---------------------------------------------------------------- Cartes individuelles
+function boutonCarte(code, surClic) {
+  const C = CARTES[code];
+  const b = document.createElement("button");
+  b.className = C.type === "equipe" ? C.cible : C.type;
+  const n = document.createElement("span"); n.className = "nom-carte"; n.textContent = (C.type === "malus" || C.cible === "tete" || C.cible === "moitie" ? "MALUS · " : "BONUS · ") + C.nom.toUpperCase();
+  const t = document.createElement("span"); t.className = "txt-carte"; t.textContent = C.carte;
+  b.append(n, t);
+  b.addEventListener("click", () => surClic(code, b));
+  return b;
+}
+
+function proposerCartes(offre) {
+  son("carte");
+  const zone = $("cartes");
+  let fait = false;
+  const fin = maintenant() + CHOIX_CARTE_MS;
+  const terminer = () => { if (fait) return; fait = true; setTimeout(continuer, 600); };
+  zone.replaceChildren(...offre.cartes.map((code) => boutonCarte(code, (c, b) => {
+    if (fait) return;
+    b.classList.add("choisi");
+    zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
+    fb.set(r(`parties/${P}/choix/${monId}`), { n: offre.n, code: c });
+    terminer();
+  })));
+  $("choix-cartes").classList.remove("cache");
+  $("choix-cartes").scrollIntoView({ behavior: reduits ? "auto" : "smooth", block: "end" });
+  const jauge = () => {
+    if (fait) return;
+    const reste = fin - maintenant();
+    $("jauge-cartes").style.width = `${Math.max(0, (reste / CHOIX_CARTE_MS) * 100)}%`;
+    if (reste <= 0) { zone.querySelectorAll("button").forEach((x) => { x.disabled = true; }); terminer(); }
+    else requestAnimationFrame(jauge);
+  };
+  jauge();
+}
+
+// ---------------------------------------------------------------- Effets reçus
+function actif(cle) { const x = effets.get(cle); const t = maintenant(); return !!x && x.debut <= t && t < x.fin; }
+
+function ajouterEffet(cle, code, dureeMs, de) {
+  const C = CARTES[code];
+  const t = maintenant();
+  const visuel = ["M1", "M5", "ITCS"].includes(code);
+  const reduit = reduits && visuel;
+  const duree = reduit ? EFFET_REDUIT_MS : dureeMs;
+  const avert = C.type === "malus" || C.cible === "tete" || C.cible === "moitie" ? AVERTISSEMENT_MS : 0;
+  const x = { code, debut: t + avert, fin: t + avert + duree, duree, de, reduit, bloquant: !!C.bloquant || reduit };
+  effets.set(cle, x);
+  if (avert) { son("malus"); vibrer([60, 40, 60]); }
+  if (code === "R30") setTimeout(() => {
+    // Appliqué à la question affichée si elle n'a pas encore reçu de réponse, sinon à la suivante.
+    ralentir = true;
+    if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee);
+  }, avert);
+  if (code === "E6") setTimeout(() => { if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee); }, avert);
+  if (code === "M1" && !reduit) x.nuages = true;
+}
+
+function annoncer(texte, baisse = false) {
+  const a = $("annonce");
+  a.textContent = texte;
+  a.classList.toggle("baisse", baisse);
+  a.classList.add("montre");
+  clearTimeout(annoncer.m);
+  annoncer.m = setTimeout(() => a.classList.remove("montre"), 3200);
+}
+
+function ecouterEffets(id) {
+  // Malus individuels. Le premier instantané (effet ancien) est ignoré.
+  let fxVu = null;
+  fb.onValue(r(`parties/${P}/fx/${id}`), (s) => {
+    const v = s.val();
+    if (fxVu === null) { fxVu = v ? v.n : 0; return; }
+    if (!v) return;
+    if (v.fini) { if (v.code === "CF") effets.delete("perso"); return; }
+    if (v.n <= fxVu) return;
+    fxVu = v.n;
+    if (v.esquive) { annoncer(`TUNNEL : ${CARTES[v.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); return; }
+    ajouterEffet("perso", v.code, v.duree || CARTES[v.code].duree, v.de);
+  });
+
+  // Bonus personnel en cours (Aiguillage, Tunnel court, Double voie).
+  fb.onValue(r(`parties/${P}/bonus/${id}`), (s) => {
+    const v = s.val();
+    if (!v) { bonus = null; return; }
+    if (!bonus || bonus.t !== v.t) { bonus = { code: v.code, t: v.t, fin: v.duree ? maintenant() + v.duree : Infinity, duree: v.duree }; son("bonus"); }
+  });
+
+  // Équipe : effets d'équipe, vote, place, entraide.
+  let efxVu = null, voteVu = null, rangAffiche = null, rangCandidat = null, depuis = 0, derniereAnnonce = 0;
+  fb.onValue(r(`parties/${P}/equipes/${E}`), (s) => {
+    const v = s.val() || {};
+    equipe = v;
+    // Effet d'équipe
+    const efx = v.efx;
+    if (efxVu === null) efxVu = efx ? efx.n : 0;
+    else if (efx && efx.n > efxVu) {
+      efxVu = efx.n;
+      if (efx.esquive) { annoncer(`TUNNEL LONG : ${CARTES[efx.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); }
+      else ajouterEffet("equipe:" + efx.code, efx.code, efx.duree, efx.de);
+    }
+    // Vote de palier
+    if (v.vote && v.vote.n !== voteVu) { voteVu = v.vote.n; ouvrirVote(v.vote); }
+    if (!v.vote) $("voile-vote").classList.add("cache");
+    // Entraide et arrêt absolu d'un coéquipier
+    majAide(v.aide, v.cf);
+    // Place de l'équipe : annoncée si elle tient 5 s, au plus un message toutes les 10 s.
+    if (v.rang && statut !== "accueil") {
+      if (rangAffiche === null) rangAffiche = v.rang;
+      if (v.rang !== rangCandidat) { rangCandidat = v.rang; depuis = maintenant(); }
+    }
+  });
+  setInterval(() => {
+    const nb = meta.nbActives || 0;
+    if (rangAffiche !== null && nb > 1) $("b-rang").textContent = `Place : ${rangTexte(rangAffiche)}/${nb}`;
+    if (rangCandidat === null || rangCandidat === rangAffiche || statut !== "en_cours") return;
+    if (maintenant() - depuis < 5000 || maintenant() - derniereAnnonce < 10000) return;
+    const monte = rangCandidat < rangAffiche;
+    rangAffiche = rangCandidat;
+    derniereAnnonce = maintenant();
+    annoncer(rangAffiche === 1 ? "▲ VOTRE ÉQUIPE PREND LA TÊTE !" : monte ? `▲ VOTRE ÉQUIPE PASSE ${rangTexte(rangAffiche).toUpperCase()} !` : `▼ VOTRE ÉQUIPE RECULE : ${rangTexte(rangAffiche).toUpperCase()} PLACE`, !monte);
+    son(monte ? "monte" : "descend");
+  }, 500);
+}
+
+function majAide(aide, cf) {
+  const el = $("aide");
+  if (cf && cf.id !== monId) {
+    el.innerHTML = "<b>ARRÊT ABSOLU</b>";
+    el.append(`${cf.nom} est arrêté : votre prochaine bonne réponse le libère !`);
+  } else if (aide && aide.id === monId) {
+    el.innerHTML = "<b>VOTRE ÉQUIPE VOUS ATTEND</b>";
+    el.append(`Encore ${aide.manque} bonne(s) réponse(s) pour franchir le palier ${aide.palier}. Lisez bien, vos coéquipiers peuvent vous aider !`);
+  } else if (aide) {
+    el.innerHTML = `<b>AIDEZ ${aide.nom.toUpperCase().replace(/[<>&]/g, "")}</b>`;
+    el.append(`Il lui manque ${aide.manque} bonne(s) réponse(s) pour le palier ${aide.palier}. Progressez ensemble !`);
+  } else { el.classList.add("cache"); return; }
+  el.classList.remove("cache");
+}
+
+function ouvrirVote(vote) {
+  son("palier");
+  vibrer([80, 60, 80]);
+  $("vote-palier").textContent = vote.palier || "";
+  $("vote-msg").textContent = "Égalité : la voix de celui qui a complété la flamme l'emporte.";
+  const zone = $("vote-cartes");
+  let vote_fait = false;
+  zone.replaceChildren(...vote.cartes.map((code) => boutonCarte(code, (c, b) => {
+    if (vote_fait) return;
+    vote_fait = true;
+    b.classList.add("choisi");
+    zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
+    fb.set(r(`parties/${P}/votes/${E}/${monId}`), { n: vote.n, code: c });
+    $("vote-msg").textContent = "Vote enregistré. Résultat dans quelques secondes…";
+  })));
+  $("voile-vote").classList.remove("cache");
+  const fin = maintenant() + (vote.duree || 8000);
+  const jauge = () => {
+    const reste = fin - maintenant();
+    $("jauge-vote").style.width = `${Math.max(0, (reste / (vote.duree || 8000)) * 100)}%`;
+    if (reste > 0) requestAnimationFrame(jauge);
+    else setTimeout(() => $("voile-vote").classList.add("cache"), 800);
+  };
+  jauge();
+}
+
+// ---------------------------------------------------------------- Affichage des effets (toutes les 200 ms)
+function origine(de) {
+  if (!de) return "";
+  return de.e === E ? "" : `envoyé par ${nomEquipe(de.e)}${de.nom && !de.nom.startsWith("Équipe") ? " (" + de.nom + ")" : ""}`;
+}
+
+function remplirBandeau(el, classe, titre, detail, part) {
+  el.className = `bandeau-fx ${classe}`;
+  el.innerHTML = '<div class="nom-fx"></div><div class="detail"></div><div class="jauge"><div></div></div>';
+  el.querySelector(".nom-fx").textContent = titre;
+  el.querySelector(".detail").textContent = detail;
+  const j = el.querySelector(".jauge");
+  if (part === null) j.remove(); else j.firstChild.style.width = `${Math.max(0, part * 100)}%`;
+}
+
+function tic() {
+  const t = maintenant();
+  for (const [cle, x] of effets) if (t >= x.fin) { effets.delete(cle); if (x.code === "M1") $("nuages").replaceChildren(); }
+
+  // Voile bloquant : avertissement, puis effet bloquant (FU, MV, Arrêt absolu, ITC, effets réduits).
+  const voile = $("voile-effet");
+  const avert = [...effets.values()].find((x) => t < x.debut);
+  const bloq = [...effets.values()].find((x) => x.bloquant && x.debut <= t);
+  voile.className = "voile";
+  if (avert) {
+    voile.classList.add("avert");
+    $("ve-titre").textContent = "⚠ AVERTISSEMENT";
+    $("ve-texte").textContent = `${CARTES[avert.code].nom.toUpperCase()} en approche !`;
+    $("ve-de").textContent = origine(avert.de);
+    $("ve-jauge").style.width = "100%";
+  } else if (bloq) {
+    const C = CARTES[bloq.code];
+    if (bloq.code === "M5" && !bloq.reduit) voile.classList.add("mv");
+    $("ve-titre").textContent = (C.sigle ? C.sigle + " · " : "") + C.nom.toUpperCase();
+    $("ve-texte").textContent = bloq.reduit ? "Effets réduits : simple attente." : C.subi;
+    $("ve-de").textContent = origine(bloq.de);
+    $("ve-jauge").style.width = `${((bloq.fin - t) / bloq.duree) * 100}%`;
+  } else voile.classList.add("cache");
+
+  // Bandeau du malus individuel en cours (non bloquant ou non) et effets visuels.
+  const perso = effets.get("perso");
+  if (perso && perso.debut <= t) {
+    const C = CARTES[perso.code];
+    remplirBandeau($("fx-perso"), "malus", `VOUS SUBISSEZ : ${C.nom.toUpperCase()}`, [C.subi, origine(perso.de)].filter(Boolean).join(" — "), (perso.fin - t) / perso.duree);
+    if (perso.nuages) nuages(perso, t);
+  } else $("fx-perso").classList.add("cache");
+  $("q-props").classList.toggle("miroir", !!perso && perso.code === "ITCS" && !perso.reduit && perso.debut <= t);
+
+  // Bandeau des effets d'équipe (le plus récent).
+  const eq = [...effets.entries()].filter(([c, x]) => c.startsWith("equipe:") && x.debut <= t).map(([, x]) => x).pop();
+  if (eq) {
+    const C = CARTES[eq.code];
+    const ami = C.cible === "soi";
+    remplirBandeau($("fx-equipe"), ami ? "bonus" : "malus", `${ami ? "ÉQUIPE" : "VOTRE ÉQUIPE SUBIT"} : ${(C.sigle || C.nom).toUpperCase()}`, [C.subi, origine(eq.de)].filter(Boolean).join(" — "), (eq.fin - t) / eq.duree);
+  } else $("fx-equipe").classList.add("cache");
+
+  // Bonus personnel
+  if (bonus && t < bonus.fin) {
+    const C = CARTES[bonus.code];
+    remplirBandeau($("fx-bonus"), "bonus", `BONUS : ${C.nom.toUpperCase()}`, C.subi || C.carte, bonus.duree ? (bonus.fin - t) / bonus.duree : null);
+  } else $("fx-bonus").classList.add("cache");
+}
+
+/** Brouillard : 3 à 5 nuages qui s'estompent sur la durée de l'effet. */
+function nuages(x, t) {
+  const zone = $("nuages");
+  if (!zone.childElementCount) {
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) {
+      const i = document.createElement("i");
+      i.style.left = `${Math.random() * 60 - 10}vw`;
+      i.style.top = `${20 + Math.random() * 60}vh`;
+      zone.append(i);
+    }
+  }
+  zone.style.opacity = String(Math.max(0, (x.fin - t) / x.duree));
+}
+
+// Marche à vue : le faisceau suit le doigt.
+$("voile-effet").addEventListener("pointerdown", eclairer);
+$("voile-effet").addEventListener("pointermove", eclairer);
+function eclairer(ev) {
+  const v = $("voile-effet");
+  v.style.setProperty("--x", `${ev.clientX}px`);
+  v.style.setProperty("--y", `${ev.clientY}px`);
+}
+
+// ---------------------------------------------------------------- Manches et fin
+function majIntermanche() {
+  const im = statut === "intermanche";
+  $("voile-intermanche").classList.toggle("cache", !im);
+  if (!im) return;
+  $("im-titre").textContent = `FIN DE LA MANCHE ${meta.manche || 1}`;
+  const cl = meta.classement || [];
+  const k = cl.findIndex((c) => c.e === E);
+  $("im-rang").textContent = k >= 0 ? `Votre équipe est ${rangTexte(k + 1)} sur ${cl.length} avec ${cl[k].points.toFixed(1)} points.` : "";
+}
+
 function afficherFin() {
   montrer("e-fin");
+  $("voile-intermanche").classList.add("cache");
+  $("voile-effet").classList.add("cache");
+  $("voile-vote").classList.add("cache");
   $("fin-raison").textContent = meta.raison || "";
   $("fin-score").textContent = score;
   const cl = meta.classement || [];
   const rang = cl.findIndex((c) => c.e === E);
-  $("fin-rang").textContent = rang >= 0 ? `Votre équipe termine ${rang === 0 ? "1re" : (rang + 1) + "e"} sur ${cl.length} avec ${cl[rang].points.toFixed(1)} points.` : "";
+  $("fin-rang").textContent = rang >= 0 ? `Votre équipe termine ${rangTexte(rang + 1)} sur ${cl.length} avec ${cl[rang].points.toFixed(1)} points.` : "";
 }

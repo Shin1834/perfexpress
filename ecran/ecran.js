@@ -2,20 +2,39 @@
 // Toutes les règles s'exécutent ici. Les téléphones ne reçoivent que la question en cours,
 // sans la bonne réponse, qui n'est révélée qu'après leur choix.
 import { fb, r } from "../js/firebase.js";
-import { EQUIPES, PALIERS, RACINE, idAleatoire, melanger, mmss, debloquerSon, son } from "../js/commun.js";
+import {
+  EQUIPES, PALIERS, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
+  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son
+} from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
 // Texte d'une réponse : espaces nettoyés, espace insécable avant « % ».
-const txt = (s) => String(s ?? "").trim().replace(/\s+/g, " ").replace(/(\d) ?%/g, "$1 %");
+const txt = (s) => String(s ?? "").trim().replace(/\s+/g, " ").replace(/(\d) ?%/g, "$1 %");
 const norm = (s) => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const maintenant = () => Date.now();
+
+/**
+ * Niveau des NOUVELLES questions selon la moyenne de bonnes réponses par téléphone de l'équipe
+ * (décision du 03/12/2026). Les questions déjà en jeu restent jusqu'à leur retrait.
+ */
+const PALIERS_NIVEAU = [
+  { jusqua: 4, niveaux: ["F"] },
+  { jusqua: 8, niveaux: ["F", "M"] },
+  { jusqua: 12, niveaux: ["F", "M", "D"] },
+  { jusqua: Infinity, niveaux: ["M", "D"] }
+];
+const MALUS_EQUIPE_MAX_PAR_MIN = 2;
 
 const S = {
   p: null, cle: null, statut: "config",
   banque: [], parId: {},
-  nbEquipes: 6, dureeMs: 15 * 60000, charge: 13.5, seuilMax: 4,
+  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4,
   equipes: [], joueurs: {}, prochainNum: 101,
-  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0
+  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: []
 };
+
+// Tests en local uniquement : état consultable depuis la console.
+if (location.hostname === "localhost") window.__S = S;
 
 // ---------------------------------------------------------------- 1. Banque de questions
 $("fichier").addEventListener("change", chargerFichier);
@@ -45,8 +64,9 @@ function filtrerBanque() {
   const statutsOk = inclureTri ? ["validee", "a trier"] : ["validee"];
   const banque = [];
   for (const l of S.lignes) {
+    const niv = String(l.niveau).trim().toUpperCase();
     const q = {
-      id: String(l.id).trim(), niveau: String(l.niveau).trim() || "M", document: String(l.document).trim(),
+      id: String(l.id).trim(), niveau: ["F", "M", "D"].includes(niv) ? niv : "M", document: String(l.document).trim(),
       question: String(l.question).trim(), bonne: txt(l.bonne_reponse),
       fausses: [l.fausse_1, l.fausse_2, l.fausse_3].map(txt),
       explication: String(l.explication).trim()
@@ -59,22 +79,14 @@ function filtrerBanque() {
   S.banque = banque;
   S.parId = Object.fromEntries(banque.map((q) => [q.id, q]));
   const parNiv = { F: 0, M: 0, D: 0 };
-  banque.forEach((q) => { parNiv[q.niveau] = (parNiv[q.niveau] || 0) + 1; });
+  banque.forEach((q) => { parNiv[q.niveau]++; });
   $("resume-banque").textContent =
     `${S.lignes.length} lignes lues · ${banque.length} questions jouables` +
-    ` (F ${parNiv.F || 0} · M ${parNiv.M || 0} · D ${parNiv.D || 0})` +
-    (inclureTri ? "\nMode prototype : les questions « à trier » sont incluses." : "");
+    ` (F ${parNiv.F} · M ${parNiv.M} · D ${parNiv.D})` +
+    (inclureTri ? "\nMode prototype : les questions « à trier » sont incluses." : "") +
+    (parNiv.F < 15 ? `\nAttention : ${parNiv.F} questions faciles seulement (15 à 20 conseillées pour le début de partie).` : "");
   $("creer").disabled = banque.length === 0;
   if (!banque.length) $("erreur").textContent = "Aucune question jouable : validez des questions dans le classeur ou cochez le mode prototype.";
-}
-
-/** Ordre commun des questions, réparti par niveau : tout préfixe garde la même part de F, M et D. */
-function ordreStratifie() {
-  const parNiv = {};
-  for (const q of melanger(S.banque)) (parNiv[q.niveau] = parNiv[q.niveau] || []).push(q);
-  const cles = [];
-  for (const liste of Object.values(parNiv)) liste.forEach((q, i) => cles.push({ id: q.id, k: (i + Math.random()) / liste.length }));
-  return cles.sort((a, b) => a.k - b.k).map((c) => c.id);
 }
 
 // ---------------------------------------------------------------- 2. Création et accueil
@@ -83,15 +95,19 @@ $("creer").addEventListener("click", creerPartie);
 async function creerPartie() {
   debloquerSon();
   S.nbEquipes = Number($("nb-equipes").value);
-  S.dureeMs = Math.max(1, Number($("duree").value)) * 60000;
+  S.nbManches = Number($("nb-manches").value);
+  S.dureeMs = Math.round(Math.max(1, Number($("duree").value)) * 60000);
   S.seuilMax = Math.max(1, Number($("seuil-max").value));
   S.p = idAleatoire(10);
   S.cle = idAleatoire(12);
-  S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({ i, ...e, actif: false, restantes: new Set(), ok: {}, gares: 0, seuil: 1, palier: 0 }));
+  S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({
+    i, ...e, actif: false, restantes: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
+    tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1
+  }));
   const equipes = {};
   S.equipes.forEach((e) => { equipes[e.i] = { nom: e.nom, couleur: e.couleur, forme: e.forme, gares: 0, points: 0 }; });
   try {
-    await fb.set(r(`parties/${S.p}`), { meta: { statut: "accueil", cree: Date.now(), nbEquipes: S.nbEquipes }, equipes });
+    await fb.set(r(`parties/${S.p}`), { meta: { statut: "accueil", cree: maintenant(), nbEquipes: S.nbEquipes, nbManches: S.nbManches, manche: 1 }, equipes });
   } catch (e) {
     $("erreur").textContent = "Création refusée par la base : " + e.message;
     return;
@@ -132,11 +148,11 @@ function majAccueil() {
   S.equipes.forEach((e) => {
     const c = document.querySelector(`.equipe-accueil[data-equipe="${e.i}"]`);
     if (!c) return;
-    const membres = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne);
-    total += membres.length;
-    c.querySelector(".nb-connectes").textContent = membres.length;
+    const m = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne);
+    total += m.length;
+    c.querySelector(".nb-connectes").textContent = m.length;
     const ul = c.querySelector("ul");
-    ul.replaceChildren(...membres.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
+    ul.replaceChildren(...m.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
   });
   $("total-connectes").textContent = `${total} téléphone(s) connecté(s)`;
 }
@@ -148,7 +164,10 @@ function ecouter() {
     for (const [id, v] of Object.entries(vus)) {
       let J = S.joueurs[id];
       if (!J) {
-        J = S.joueurs[id] = { id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null };
+        J = S.joueurs[id] = {
+          id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null,
+          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, offre: null, offreN: 0, cf: false
+        };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
         else S.prochainNum = Math.max(S.prochainNum, v.num + 1);
       }
@@ -158,9 +177,14 @@ function ecouter() {
       if (S.statut === "en_cours" && J.enLigne && !etaitEnLigne && !J.courant && S.equipes[J.equipe]?.actif) distribuer(id);
     }
     majAccueil();
+    if (S.statut === "en_cours") { S.equipes.forEach((E) => { if (E.actif) { verifierPalier(E); majAide(E); } }); }
   });
   fb.onChildAdded(r(`parties/${S.p}/rep`), (s) => surReponse(s.key, s.val()));
   fb.onChildChanged(r(`parties/${S.p}/rep`), (s) => surReponse(s.key, s.val()));
+  fb.onChildAdded(r(`parties/${S.p}/choix`), (s) => surChoixCarte(s.key, s.val()));
+  fb.onChildChanged(r(`parties/${S.p}/choix`), (s) => surChoixCarte(s.key, s.val()));
+  fb.onChildAdded(r(`parties/${S.p}/votes`), (s) => surVotes(Number(s.key), s.val()));
+  fb.onChildChanged(r(`parties/${S.p}/votes`), (s) => surVotes(Number(s.key), s.val()));
   fb.onChildAdded(r(`parties/${S.p}/cmd`), (s) => {
     const c = s.val() || {};
     fb.remove(s.ref);
@@ -168,96 +192,179 @@ function ecouter() {
     if (c.a === "demarrer") demarrer();
     else if (c.a === "pause") pause();
     else if (c.a === "reprendre") reprendre();
+    else if (c.a === "suivante") mancheSuivante();
     else if (c.a === "terminer") terminer("Partie arrêtée par l'animateur");
   });
 }
 
-// ---------------------------------------------------------------- 4. Départ
+// ---------------------------------------------------------------- 4. Départ et manches
 $("demarrer").addEventListener("click", demarrer);
+$("suivante").addEventListener("click", mancheSuivante);
 
 function demarrer() {
   if (S.statut !== "accueil") return;
-  // Ordre commun à toutes les équipes : mêmes questions, même répartition de niveaux.
-  S.ordre = ordreStratifie();
+  // Un ordre par niveau, commun à toutes les équipes.
+  S.ordres = { F: [], M: [], D: [] };
+  for (const q of melanger(S.banque)) S.ordres[q.niveau].push(q.id);
   let actives = 0;
   for (const e of S.equipes) {
-    const membres = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne);
-    const n = membres.length;
+    const n = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne).length;
     if (n === 0) { e.actif = false; continue; }
     actives++;
     e.actif = true;
     e.nbTel = n;
     e.seuil = Math.min(S.seuilMax, n);
-    // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée
-    // par la suivante. La banque ne s'épuise jamais : arrivée au bout, elle recommence.
-    e.fenetre = Math.min(S.ordre.length, Math.max(3, Math.round(n * 1.5)));
-    e.curseur = 0;
-    e.restantes = new Set();
-    e.ok = {};
+    // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée.
+    e.fenetre = Math.min(S.banque.length, Math.max(3, Math.round(n * 1.5)));
+    e.curseurs = { F: 0, M: 0, D: 0 };
     alimenter(e);
   }
   if (actives === 0) { alert("Aucun téléphone connecté : impossible de démarrer."); return; }
   S.statut = "en_cours";
-  S.debut = Date.now();
-  S.finPrevue = Date.now() + S.dureeMs;
+  S.manche = 1;
+  S.finPrevue = maintenant() + S.dureeMs;
   ecrireMeta();
   ecrireEquipes();
   son("depart");
   $("accueil").classList.add("cache");
   $("course").classList.remove("cache");
   construirePistes();
+  evenement(`Départ de la manche 1 sur ${S.nbManches} !`);
   for (const id of Object.keys(S.joueurs)) {
     const J = S.joueurs[id];
     if (J.enLigne && S.equipes[J.equipe]?.actif) distribuer(id);
   }
 }
 
-function ecrireMeta(extra = {}) {
-  fb.update(r(`parties/${S.p}/meta`), { statut: S.statut, finPrevue: S.finPrevue, restantMs: S.restantMs, dureeMs: S.dureeMs, ...extra });
+function finDeManche() {
+  if (S.manche >= S.nbManches) { terminer("Coup de sifflet final : temps écoulé"); return; }
+  S.statut = "intermanche";
+  S.restantMs = 0;
+  const cl = classement();
+  const ratees = plusRatees(3);
+  ecrireMeta({ classement: cl, ratees });
+  son("palier");
+  $("chrono").textContent = `FIN MANCHE ${S.manche}`;
+  $("course").classList.add("cache");
+  $("intermanche").classList.remove("cache");
+  $("titre-intermanche").textContent = `Fin de la manche ${S.manche} sur ${S.nbManches}`;
+  $("im-classement").replaceChildren(...cl.map((c) => {
+    const li = document.createElement("li");
+    li.textContent = `${c.forme} ${c.nom} — ${c.points.toFixed(1)} pts`;
+    li.style.color = c.couleur;
+    return li;
+  }));
+  remplirRatees($("im-ratees"), ratees);
 }
 
-/** Complète le pool en jeu d'une équipe avec les questions suivantes de l'ordre commun. */
+function mancheSuivante() {
+  if (S.statut !== "intermanche") return;
+  S.manche++;
+  S.statut = "en_cours";
+  S.finPrevue = maintenant() + S.dureeMs;
+  ecrireMeta({ classement: null, ratees: null });
+  $("intermanche").classList.add("cache");
+  $("course").classList.remove("cache");
+  son("depart");
+  evenement(`Départ de la manche ${S.manche} sur ${S.nbManches} !`);
+  for (const [id, J] of Object.entries(S.joueurs)) if (J.enLigne && S.equipes[J.equipe]?.actif && !J.courant) distribuer(id);
+}
+
+function ecrireMeta(extra = {}) {
+  fb.update(r(`parties/${S.p}/meta`), {
+    statut: S.statut, finPrevue: S.finPrevue, restantMs: S.restantMs, dureeMs: S.dureeMs,
+    manche: S.manche, nbManches: S.nbManches, nbActives: S.equipes.filter((e) => e.actif).length, ...extra
+  });
+}
+
+/** Niveaux autorisés pour les nouvelles questions d'une équipe. */
+function niveauxPermis(E) {
+  const total = Object.values(S.joueurs).filter((j) => j.equipe === E.i).reduce((a, j) => a + j.score, 0);
+  const moyenne = total / (E.nbTel || 1);
+  return PALIERS_NIVEAU.find((p) => moyenne < p.jusqua).niveaux;
+}
+
+/** Prend la prochaine question d'un niveau qui n'est pas déjà en jeu dans l'équipe. */
+function prochaineDuNiveau(E, niv) {
+  const liste = S.ordres[niv];
+  for (let k = 0; k < liste.length; k++) {
+    const id = liste[E.curseurs[niv] % liste.length];
+    E.curseurs[niv]++;
+    if (!E.restantes.has(id)) return id;
+  }
+  return null;
+}
+
+/** Complète le pool en jeu d'une équipe. Arrivée au bout d'un niveau, la liste recommence. */
 function alimenter(E) {
-  let essais = 0;
-  while (E.restantes.size < E.fenetre && essais < S.ordre.length) {
-    if (E.curseur >= S.ordre.length) E.curseur = 0;
-    const id = S.ordre[E.curseur++];
-    essais++;
-    if (E.restantes.has(id)) continue;
+  while (E.restantes.size < E.fenetre) {
+    const permis = melanger(niveauxPermis(E));
+    let id = null;
+    for (const niv of permis) { id = prochaineDuNiveau(E, niv); if (id) break; }
+    // Niveau autorisé vide ou épuisé : on prend dans les autres niveaux.
+    if (!id) for (const niv of ["F", "M", "D"]) { id = prochaineDuNiveau(E, niv); if (id) break; }
+    if (!id) break;
     E.restantes.add(id);
     E.ok[id] = new Set();
+    E.extra[id] = 0;
   }
 }
 
-/**
- * Points d'une équipe = questions acquises × seuil ÷ nombre de téléphones,
- * soit le nombre moyen de bonnes réponses « utiles » par téléphone.
- * Une table de 3 téléphones n'est ainsi ni avantagée ni pénalisée face à une table de 6.
- */
+// ---------------------------------------------------------------- 5. Points, classement, position
+/** Points = questions acquises × seuil ÷ téléphones : une petite table n'est ni avantagée ni pénalisée. */
 function points(E) { return E.actif && E.nbTel ? (E.gares * E.seuil) / E.nbTel : 0; }
 
-/**
- * Position du train (0 à 1) : l'équipe en tête avance avec le temps écoulé et arrive au terminus
- * au coup de sifflet final ; les autres sont placées en proportion de leurs points.
- */
+function classement() {
+  return S.equipes.filter((e) => e.actif)
+    .map((e) => ({ e: e.i, nom: e.nom, forme: e.forme, couleur: e.couleur, gares: e.gares, points: Math.round(points(e) * 10) / 10 }))
+    .sort((a, b) => b.points - a.points);
+}
+
+/** Équipes actives triées par points, avec leur rang (ex æquo = même rang). */
+function rangs() {
+  const t = S.equipes.filter((e) => e.actif).sort((a, b) => points(b) - points(a));
+  t.forEach((e, k) => { e.rang = k > 0 && points(e) === points(t[k - 1]) ? t[k - 1].rang : k + 1; });
+  return t;
+}
+/** Adversaires de la moitié haute du classement (au moins le meilleur adversaire). */
+function adversairesDeTete(E) {
+  const t = rangs();
+  const moitie = Math.ceil(t.length / 2);
+  const haut = t.slice(0, moitie).filter((x) => x !== E);
+  return haut.length ? haut : t.filter((x) => x !== E).slice(0, 1);
+}
+function estMoitieBasse(E) {
+  const t = rangs();
+  return t.length > 1 && t.indexOf(E) >= Math.ceil(t.length / 2);
+}
+
+function resteMs() {
+  if (S.statut === "pause") return S.restantMs;
+  if (S.statut === "intermanche" || S.statut === "fini") return 0;
+  return Math.max(0, S.finPrevue - maintenant());
+}
+
+/** Position du train (0 à 1) : l'équipe en tête arrive au terminus au coup de sifflet final. */
 function position(E) {
   const tete = Math.max(0, ...S.equipes.map(points));
   if (!tete) return 0;
-  const ecoule = S.statut === "fini" ? 1 : Math.min(1, (S.dureeMs - resteMs()) / S.dureeMs);
+  const total = S.dureeMs * S.nbManches;
+  const ecoule = S.statut === "fini" ? 1 : Math.min(1, ((S.manche - 1) * S.dureeMs + (S.dureeMs - resteMs())) / total);
   return ecoule * (points(E) / tete);
 }
-function resteMs() { return S.statut === "pause" ? S.restantMs : Math.max(0, S.finPrevue - Date.now()); }
 
 function ecrireEquipes() {
+  rangs();
   const maj = {};
   for (const e of S.equipes) {
-    maj[`${e.i}/gares`] = e.gares; maj[`${e.i}/points`] = Math.round(points(e) * 10) / 10; maj[`${e.i}/actif`] = e.actif;
-    maj[`${e.i}/seuil`] = e.seuil; maj[`${e.i}/palier`] = e.palier; maj[`${e.i}/flamme`] = flamme(e);
+    const p = `${e.i}/`;
+    maj[p + "gares"] = e.gares; maj[p + "points"] = Math.round(points(e) * 10) / 10; maj[p + "actif"] = e.actif;
+    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "rang"] = e.actif ? e.rang : null;
   }
   fb.update(r(`parties/${S.p}/equipes`), maj);
 }
 
-// ---------------------------------------------------------------- 5. Questions et réponses
+// ---------------------------------------------------------------- 6. Questions et réponses
 /** Choisit et envoie la prochaine question d'un téléphone. */
 function distribuer(id) {
   const J = S.joueurs[id];
@@ -271,47 +378,55 @@ function distribuer(id) {
     fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, attente: true });
     return;
   }
-  // Les questions ratées reviennent plus souvent ; on évite de reposer la même question deux fois de suite.
+  // Les questions ratées par ce téléphone reviennent plus souvent ; pas deux fois de suite la même.
   const poids = dispo.map((q) => (q === J.dernier && dispo.length > 1 ? 0 : J.rates.has(q) ? 3 : 1));
   let x = Math.random() * poids.reduce((a, b) => a + b, 0);
   let qid = dispo[dispo.length - 1];
   for (let k = 0; k < dispo.length; k++) { x -= poids[k]; if (x < 0) { qid = dispo[k]; break; } }
   const Q = S.parId[qid];
-  const props = melanger([Q.bonne, ...Q.fausses]);
+  let fausses = Q.fausses;
+  if (J.aiguillage) { fausses = melanger(fausses).slice(0, 2); J.aiguillage = false; finBonus(id); }
+  const props = melanger([Q.bonne, ...fausses]);
   J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne) };
   J.dernier = qid;
-  fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, texte: Q.question, props, nbOk: E.ok[qid].size, seuil: E.seuil });
+  fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, texte: Q.question, props, nbOk: nbOk(E, qid), seuil: E.seuil });
 }
+
+function nbOk(E, qid) { return (E.ok[qid]?.size || 0) + (E.extra[qid] || 0); }
 
 function surReponse(id, v) {
   const J = S.joueurs[id];
-  if (!J || !v || !J.courant || v.n !== J.courant.n || S.statut === "fini") return;
+  if (!J || !v || !J.courant || v.n !== J.courant.n || S.statut !== "en_cours") return;
   const { qid, bonne } = J.courant;
   J.courant = null;
   const E = S.equipes[J.equipe];
   const Q = S.parId[qid];
   const juste = Number(v.choix) === bonne;
   const st = (S.stats[qid] = S.stats[qid] || { ok: 0, ko: 0 });
-  let voieLibre = false;
+  let voieLibre = false, carte = null;
   if (juste) {
     st.ok++;
     J.score++;
     J.rates.delete(qid);
     if (E.restantes.has(qid)) {
       E.ok[qid].add(id);
-      if (E.ok[qid].size >= E.seuil) { E.restantes.delete(qid); E.gares++; voieLibre = true; alimenter(E); }
+      if (E.tgvFin > maintenant()) E.extra[qid]++;          // TGV : la bonne réponse compte double
+      if (J.doubleVoie) { E.extra[qid] = E.seuil; J.doubleVoie = false; finBonus(id); } // Double voie
+      if (nbOk(E, qid) >= E.seuil) { E.restantes.delete(qid); E.gares++; voieLibre = true; alimenter(E); }
     }
+    liberer(E, id); // Arrêt absolu d'un coéquipier levé par cette bonne réponse
+    if (J.score % CARTE_TOUTES_LES === 0) carte = offrirCarte(J);
   } else {
     st.ko++;
     J.rates.add(qid);
   }
-  fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste, bonne, explication: Q.explication || "", voieLibre });
+  fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste, bonne, explication: Q.explication || "", voieLibre, carte });
   fb.set(r(`parties/${S.p}/joueurs/${id}/score`), J.score);
-  verifierPalier(E);
+  verifierPalier(E, id);
+  majAide(E);
   ecrireEquipes();
   majPistes();
   distribuer(id);
-  // Si une question vient d'être retirée, les coéquipiers en attente peuvent avoir de nouveau du travail.
   if (voieLibre) relancerAttentes(E);
 }
 
@@ -319,26 +434,241 @@ function relancerAttentes(E) {
   for (const [id, J] of Object.entries(S.joueurs)) if (J.equipe === E.i && J.enLigne && !J.courant) distribuer(id);
 }
 
-// ---------------------------------------------------------------- 6. Paliers (flamme)
-function membres(E) { return Object.values(S.joueurs).filter((j) => j.equipe === E.i && (j.enLigne || j.score > 0)); }
+// ---------------------------------------------------------------- 7. Cartes individuelles
+function tirer(codes, poids) {
+  let x = Math.random() * poids.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < codes.length; k++) { x -= poids[k]; if (x < 0) return codes[k]; }
+  return codes[codes.length - 1];
+}
+const BONUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "bonus");
+const MALUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "malus");
+
+/** 3 cartes : 1 bonus, 1 malus, 1 au hasard (toutes différentes). */
+function offrirCarte(J) {
+  const tirerBonus = (exclu) => { const l = BONUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => CARTES[c].poids || 1)); };
+  const tirerMalus = (exclu) => { const l = MALUS.filter((c) => !exclu.includes(c)); return l[Math.floor(Math.random() * l.length)]; };
+  const cartes = [tirerBonus([])];
+  cartes.push(tirerMalus(cartes));
+  cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) : tirerMalus(cartes));
+  J.offreN++;
+  J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 3000 };
+  return { n: J.offre.n, cartes: J.offre.cartes };
+}
+
+function surChoixCarte(id, v) {
+  const J = S.joueurs[id];
+  if (!J || !v || !J.offre || v.n !== J.offre.n || !J.offre.cartes.includes(v.code)) return;
+  if (maintenant() > J.offre.limite || S.statut === "fini") { J.offre = null; return; }
+  J.offre = null;
+  const C = CARTES[v.code];
+  if (C.type === "bonus") jouerBonus(id, v.code);
+  else jouerMalus(J, v.code);
+}
+
+function jouerBonus(id, code) {
+  const J = S.joueurs[id];
+  // Un seul bonus en attente : le nouveau remplace l'ancien.
+  J.aiguillage = code === "B1";
+  J.doubleVoie = code === "B3";
+  if (code === "B2") J.protegeFin = maintenant() + CARTES.B2.duree;
+  fb.set(r(`parties/${S.p}/bonus/${id}`), { code, duree: CARTES[code].duree || 0, t: maintenant() });
+  evenement(`${etiquette(J)} active ${CARTES[code].nom.toUpperCase()}`);
+}
+function finBonus(id) { fb.remove(r(`parties/${S.p}/bonus/${id}`)); }
+
+/**
+ * Malus individuel : équipe visée tirée automatiquement dans la moitié haute du classement ;
+ * dans cette équipe, téléphone en ligne sans effet en cours et le moins visé jusqu'ici.
+ */
+function jouerMalus(J, code) {
+  const E = S.equipes[J.equipe];
+  const t = maintenant();
+  for (const C of melanger(adversairesDeTete(E))) {
+    const cibles = Object.values(S.joueurs).filter((x) => x.equipe === C.i && x.enLigne && x.fxFin < t);
+    if (!cibles.length) continue;
+    const min = Math.min(...cibles.map((x) => x.malus));
+    const V = melanger(cibles.filter((x) => x.malus === min))[0];
+    V.malus++;
+    const de = { e: E.i, nom: J.pseudo || `n° ${J.num}` };
+    V.fxN++;
+    if (V.protegeFin > t || C.tunnelFin > t) {
+      fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code, de, esquive: true });
+      evenement(`${etiquette(J)} envoie ${CARTES[code].nom.toUpperCase()} à ${etiquette(V)}… évité grâce au tunnel !`);
+      return;
+    }
+    const duree = code === "CF" ? CARTES.CF.duree : CARTES[code].duree;
+    V.fxFin = t + AVERTISSEMENT_MS + duree;
+    fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code, de, duree });
+    son("malus");
+    evenement(`${etiquette(J)} envoie ${CARTES[code].nom.toUpperCase()} à ${etiquette(V)}`);
+    if (code === "M4") freinage(V);
+    if (code === "CF") arretAbsolu(V);
+    return;
+  }
+  evenement(`${etiquette(J)} : ${CARTES[code].nom} sans cible disponible`);
+}
+
+/** FU : la question en cours est perdue (pas comptée fausse) ; une autre arrive après le freinage. */
+function freinage(V) {
+  setTimeout(() => {
+    if (S.statut === "fini") return;
+    V.courant = null;
+    V.n++;
+    fb.set(r(`parties/${S.p}/q/${V.id}`), { n: V.n, frein: true });
+    setTimeout(() => { if (S.statut !== "fini" && !V.courant) distribuer(V.id); }, CARTES.M4.duree);
+  }, AVERTISSEMENT_MS);
+}
+
+/** Arrêt absolu : levé par la prochaine bonne réponse d'un coéquipier, ou après 10 s. */
+function arretAbsolu(V) {
+  V.cf = true;
+  const E = S.equipes[V.equipe];
+  fb.set(r(`parties/${S.p}/equipes/${E.i}/cf`), { id: V.id, nom: V.pseudo || `n° ${V.num}` });
+  V.cfMinuterie = setTimeout(() => leverArret(V), AVERTISSEMENT_MS + CARTES.CF.duree);
+}
+function liberer(E, idQuiRepond) {
+  for (const V of Object.values(S.joueurs)) {
+    if (V.cf && V.equipe === E.i && V.id !== idQuiRepond) {
+      leverArret(V);
+      fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code: "CF", fini: true });
+      evenement(`${etiquette(V)} libéré par un coéquipier`);
+    }
+  }
+}
+function leverArret(V) {
+  if (!V.cf) return;
+  V.cf = false;
+  V.fxFin = 0;
+  clearTimeout(V.cfMinuterie);
+  if (!Object.values(S.joueurs).some((x) => x.cf && x.equipe === V.equipe)) fb.remove(r(`parties/${S.p}/equipes/${V.equipe}/cf`));
+}
+
+// ---------------------------------------------------------------- 8. Paliers, votes et cartes d'équipe
+function membres(E) { return Object.values(S.joueurs).filter((j) => j.equipe === E.i && j.enLigne); }
 
 function flamme(E) {
-  if (!E.actif || E.palier >= PALIERS.length) return E.palier >= PALIERS.length ? 1 : 0;
+  if (!E.actif) return 0;
+  if (E.palier >= PALIERS.length) return 1;
   const m = membres(E);
   if (!m.length) return 0;
   return m.filter((j) => j.score >= PALIERS[E.palier]).length / m.length;
 }
 
-function verifierPalier(E) {
+function verifierPalier(E, idDeclencheur) {
   while (E.palier < PALIERS.length && flamme(E) >= 1) {
     E.palier++;
     son("palier");
     S.bandeau = `🔥 Équipe ${E.nom} franchit le palier ${E.palier} !`;
-    S.bandeauJusqua = Date.now() + 5000;
+    S.bandeauJusqua = maintenant() + 5000;
+    evenement(`🔥 ${E.forme} ${E.nom} franchit le palier ${E.palier} : vote d'équipe`);
+    E.votesEnAttente++;
+    E.declencheur = idDeclencheur || null;
   }
+  if (!E.vote && E.votesEnAttente > 0) lancerVote(E);
 }
 
-// ---------------------------------------------------------------- 7. Affichage de la course
+/** Message d'entraide : un seul téléphone manque pour franchir le palier. */
+function majAide(E) {
+  let aide = null;
+  const m = membres(E);
+  if (E.actif && E.palier < PALIERS.length && m.length >= 2) {
+    const manquants = m.filter((j) => j.score < PALIERS[E.palier]);
+    if (manquants.length === 1) {
+      const j = manquants[0];
+      aide = { id: j.id, nom: j.pseudo || `n° ${j.num}`, manque: PALIERS[E.palier] - j.score, palier: E.palier + 1 };
+    }
+  }
+  const cle = JSON.stringify(aide);
+  if (cle !== E.aideCle) { E.aideCle = cle; fb.set(r(`parties/${S.p}/equipes/${E.i}/aide`), aide); }
+}
+
+function lancerVote(E) {
+  E.votesEnAttente--;
+  const sansLtv = ["E1", "E2", "E5", "E7"];
+  // Rattrapage : pour une équipe de la moitié basse, l'une des 3 cartes est toujours la LTV.
+  const cartes = estMoitieBasse(E) ? ["E6", ...melanger(sansLtv).slice(0, 2)] : melanger(sansLtv).slice(0, 3);
+  E.efxN++;
+  E.vote = { n: E.efxN, cartes: melanger(cartes), votes: {} };
+  fb.set(r(`parties/${S.p}/equipes/${E.i}/vote`), { n: E.vote.n, cartes: E.vote.cartes, duree: VOTE_MS, palier: E.palier });
+  fb.remove(r(`parties/${S.p}/votes/${E.i}`));
+  setTimeout(() => cloreVote(E), VOTE_MS + 500);
+}
+
+function surVotes(i, v) {
+  const E = S.equipes[i];
+  if (!E || !E.vote || !v) return;
+  for (const [id, x] of Object.entries(v)) if (x && x.n === E.vote.n && E.vote.cartes.includes(x.code)) E.vote.votes[id] = x.code;
+}
+
+function cloreVote(E) {
+  const V = E.vote;
+  if (!V) return;
+  E.vote = null;
+  fb.remove(r(`parties/${S.p}/equipes/${E.i}/vote`));
+  const compte = {};
+  Object.values(V.votes).forEach((c) => { compte[c] = (compte[c] || 0) + 1; });
+  const max = Math.max(0, ...Object.values(compte));
+  let gagnantes = Object.keys(compte).filter((c) => compte[c] === max);
+  let code;
+  if (!gagnantes.length) code = V.cartes[Math.floor(Math.random() * V.cartes.length)];      // aucun vote : tirage
+  else if (gagnantes.length === 1) code = gagnantes[0];
+  else code = gagnantes.includes(V.votes[E.declencheur]) ? V.votes[E.declencheur] : melanger(gagnantes)[0]; // égalité
+  if (S.statut !== "fini") jouerCarteEquipe(E, code);
+  if (E.votesEnAttente > 0) setTimeout(() => lancerVote(E), 1500);
+}
+
+function envoyerEffetEquipe(C, code, de, extra = {}) {
+  C.efxN++;
+  fb.set(r(`parties/${S.p}/equipes/${C.i}/efx`), { n: C.efxN, code, duree: CARTES[code].duree, de, ...extra });
+}
+
+/** Équipe la mieux classée hors la sienne, qui n'a pas déjà reçu 2 malus d'équipe dans la minute. */
+function cibleEquipe(E) {
+  const t = maintenant();
+  return rangs().filter((x) => x !== E).find((x) => x.malusRecus.filter((m) => t - m < 60000).length < MALUS_EQUIPE_MAX_PAR_MIN);
+}
+
+function jouerCarteEquipe(E, code) {
+  const t = maintenant();
+  const de = { e: E.i, nom: `Équipe ${E.nom}` };
+  const nom = CARTES[code].nom.toUpperCase();
+  son("carte");
+  if (code === "E1") { E.tunnelFin = t + CARTES.E1.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} entre dans un TUNNEL LONG (30 s)`); return; }
+  if (code === "E2") { E.tgvFin = t + CARTES.E2.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} passe en TGV (30 s)`); return; }
+  const cibles = code === "E6"
+    ? adversairesDeTete(E).filter((x) => x.malusRecus.filter((m) => t - m < 60000).length < MALUS_EQUIPE_MAX_PAR_MIN)
+    : [cibleEquipe(E)].filter(Boolean);
+  if (!cibles.length) { evenement(`${E.forme} ${E.nom} : ${nom} sans effet (adversaires déjà visés 2 fois dans la minute)`); return; }
+  for (const C of cibles) {
+    C.malusRecus.push(t);
+    if (C.tunnelFin > t) { envoyerEffetEquipe(C, code, de, { esquive: true }); evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}… évité grâce au tunnel !`); continue; }
+    if (code === "E5") { C.gares = Math.max(0, C.gares - 2); }
+    if (code === "E6") C.ltvFin = t + AVERTISSEMENT_MS + CARTES.E6.duree;
+    if (code === "E7") C.itcFin = t + AVERTISSEMENT_MS + CARTES.E7.duree;
+    envoyerEffetEquipe(C, code, de);
+    son("malus");
+    evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}`);
+  }
+  ecrireEquipes();
+  majPistes();
+}
+
+if (location.hostname === "localhost") window.__test = { jouerMalus, jouerBonus, jouerCarteEquipe, lancerVote };
+
+// ---------------------------------------------------------------- 9. Affichage de la course
+function etiquette(J) {
+  const E = S.equipes[J.equipe];
+  return `${E.forme} ${J.pseudo || "n° " + J.num}`;
+}
+
+function evenement(texte) {
+  S.fil.unshift(texte);
+  S.fil = S.fil.slice(0, 5);
+  const ul = $("fil");
+  if (!ul) return;
+  ul.replaceChildren(...S.fil.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+}
+
 function construirePistes() {
   const c = $("pistes");
   c.replaceChildren();
@@ -349,7 +679,7 @@ function construirePistes() {
     d.dataset.equipe = e.i;
     d.innerHTML = `<div><div class="nom"></div><div class="petit doux info"></div><div class="flamme"><div></div></div></div>
       <div class="voie"><div class="rail"></div><span class="terminus">🏁</span><span class="train">🚂</span></div>
-      <div class="score"></div>`;
+      <div><div class="score"></div><div class="etats"></div></div>`;
     const nom = d.querySelector(".nom");
     nom.textContent = `${e.forme} ${e.nom}`; nom.style.color = e.couleur;
     d.querySelector(".info").textContent = `${e.nbTel} tél. · ${e.seuil} bonne(s) rép. pour acquérir une question`;
@@ -367,6 +697,7 @@ function construirePistes() {
 }
 
 function majPistes() {
+  const t = maintenant();
   for (const e of S.equipes) {
     const d = document.querySelector(`.piste[data-equipe="${e.i}"]`);
     if (!d) continue;
@@ -377,21 +708,28 @@ function majPistes() {
     d.querySelector(".score").title = `${e.gares} question(s) acquise(s)`;
     d.querySelector(".flamme > div").style.width = `${Math.round(flamme(e) * 100)}%`;
     d.querySelector(".flamme").title = e.palier >= PALIERS.length ? "Tous les paliers franchis" : `Palier ${e.palier + 1} : ${PALIERS[e.palier]} bonnes réponses par téléphone`;
+    const etats = [];
+    if (e.tunnelFin > t) etats.push("🚇");
+    if (e.tgvFin > t) etats.push("⚡");
+    if (e.ltvFin > t) etats.push("🐢");
+    if (e.itcFin > t) etats.push("⛔");
+    if (e.vote) etats.push("🗳️");
+    d.querySelector(".etats").textContent = etats.join(" ");
   }
 }
 
-// ---------------------------------------------------------------- 8. Chrono, pause, fin
+// ---------------------------------------------------------------- 10. Chrono, pause, fin
 setInterval(() => {
   if (S.statut === "en_cours") {
-    const reste = S.finPrevue - Date.now();
-    $("chrono").textContent = mmss(reste);
-    $("chrono").classList.toggle("urgent", reste < 120000);
-    if (reste <= 0) { terminer("Coup de sifflet final : temps écoulé"); return; }
+    const reste = S.finPrevue - maintenant();
+    const derniere = S.manche >= S.nbManches;
+    $("chrono").textContent = (S.nbManches > 1 ? `M${S.manche} ` : "") + mmss(reste);
+    $("chrono").classList.toggle("urgent", derniere && reste < 120000);
+    if (reste <= 0) { finDeManche(); return; }
     majPistes();
-    const actives = S.equipes.filter((e) => e.actif);
-    const tete = actives.reduce((a, e) => (points(e) > points(a) ? e : a), actives[0]);
-    $("bandeau").textContent = Date.now() < S.bandeauJusqua ? S.bandeau
-      : reste < 120000 ? "Dernier train !" : tete && points(tete) > 0 ? `En tête : ${tete.forme} ${tete.nom}` : "";
+    const tete = rangs()[0];
+    $("bandeau").textContent = maintenant() < S.bandeauJusqua ? S.bandeau
+      : derniere && reste < 120000 ? "Dernier train !" : tete && points(tete) > 0 ? `En tête : ${tete.forme} ${tete.nom}` : "";
   } else if (S.statut === "pause") {
     $("chrono").textContent = "PAUSE " + mmss(S.restantMs);
   }
@@ -399,49 +737,26 @@ setInterval(() => {
 
 function pause() {
   if (S.statut !== "en_cours") return;
-  S.restantMs = S.finPrevue - Date.now();
+  S.restantMs = S.finPrevue - maintenant();
   S.statut = "pause";
   ecrireMeta();
 }
 
 function reprendre() {
   if (S.statut !== "pause") return;
-  S.finPrevue = Date.now() + S.restantMs;
+  S.finPrevue = maintenant() + S.restantMs;
   S.statut = "en_cours";
   ecrireMeta();
 }
 
-function terminer(raison) {
-  if (S.statut === "fini" || S.statut === "config" || S.statut === "accueil") return;
-  S.statut = "fini";
-  majPistes();
-  const classement = S.equipes.filter((e) => e.actif)
-    .map((e) => ({ e: e.i, nom: e.nom, forme: e.forme, couleur: e.couleur, gares: e.gares, points: Math.round(points(e) * 10) / 10 }))
-    .sort((a, b) => b.points - a.points);
-  const debrief = Object.entries(S.stats).filter(([, s]) => s.ko > 0).sort((a, b) => b[1].ko - a[1].ko).slice(0, 5)
+function plusRatees(n) {
+  return Object.entries(S.stats).filter(([, s]) => s.ko > 0).sort((a, b) => b[1].ko - a[1].ko).slice(0, n)
     .map(([qid, s]) => ({ texte: S.parId[qid].question, bonne: S.parId[qid].bonne, explication: S.parId[qid].explication, ko: s.ko, ok: s.ok }));
-  ecrireMeta({ raison, classement, debrief });
-  son("palier");
-  $("chrono").textContent = "FIN";
-  $("bandeau").textContent = raison;
-  afficherFin(raison, classement, debrief);
 }
 
-function afficherFin(raison, classement, debrief) {
-  $("course").classList.add("cache");
-  $("fin").classList.remove("cache");
-  const ol = $("podium").querySelector("ol");
-  ol.replaceChildren(...classement.map((c) => {
-    const li = document.createElement("li");
-    li.textContent = `${c.forme} ${c.nom} — ${c.points.toFixed(1)} pts (${c.gares} question(s) acquise(s))`;
-    li.style.color = c.couleur;
-    return li;
-  }));
-  const h = document.createElement("p"); h.className = "doux"; h.textContent = raison;
-  $("podium").querySelector("h2").after(h);
-  const od = $("debrief").querySelector("ol");
-  if (!debrief.length) { od.innerHTML = "<li>Aucune erreur pendant la partie.</li>"; return; }
-  od.replaceChildren(...debrief.map((d) => {
+function remplirRatees(ol, liste) {
+  if (!liste.length) { ol.innerHTML = "<li>Aucune erreur pour l'instant.</li>"; return; }
+  ol.replaceChildren(...liste.map((d) => {
     const li = document.createElement("li");
     const q = document.createElement("div"); q.textContent = d.texte;
     const b = document.createElement("div"); b.className = "bonne"; b.textContent = "→ " + d.bonne;
@@ -450,6 +765,46 @@ function afficherFin(raison, classement, debrief) {
     return li;
   }));
 }
+
+function terminer(raison) {
+  if (!["en_cours", "pause", "intermanche"].includes(S.statut)) return;
+  S.statut = "fini";
+  majPistes();
+  const cl = classement();
+  const debrief = plusRatees(5);
+  ecrireMeta({ raison, classement: cl, debrief, ratees: null });
+  son("palier");
+  $("chrono").textContent = "FIN";
+  $("bandeau").textContent = raison;
+  $("course").classList.add("cache");
+  $("intermanche").classList.add("cache");
+  $("fin").classList.remove("cache");
+  const ol = $("podium").querySelector("ol");
+  ol.replaceChildren(...cl.map((c) => {
+    const li = document.createElement("li");
+    li.textContent = `${c.forme} ${c.nom} — ${c.points.toFixed(1)} pts (${c.gares} question(s) acquise(s))`;
+    li.style.color = c.couleur;
+    return li;
+  }));
+  const h = document.createElement("p"); h.className = "doux"; h.textContent = raison;
+  $("podium").querySelector("h2").after(h);
+  remplirRatees($("debrief").querySelector("ol"), debrief);
+}
+
+$("exporter").addEventListener("click", () => {
+  const lignes = [["id", "niveau", "question", "bonnes", "erreurs", "taux_reussite"]];
+  for (const q of S.banque) {
+    const s = S.stats[q.id];
+    if (!s) continue;
+    const taux = Math.round((s.ok / (s.ok + s.ko)) * 100);
+    lignes.push([q.id, q.niveau, q.question, s.ok, s.ko, taux + " %"]);
+  }
+  const csv = "﻿" + lignes.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `PERFexpress resultats ${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+});
 
 $("effacer").addEventListener("click", async () => {
   if (!S.p) return;
