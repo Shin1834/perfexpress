@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const P = (params.get("p") || "").replace(/[^a-z0-9]/gi, "");
 const E = Number(params.get("e"));
-const BLOCAGE_FAUX = 5000, BLOCAGE_JUSTE = 1500;
+const BLOCAGE_FAUX = 5000;   // mauvaise réponse : lire l'explication avant de continuer
+const AFFICHAGE_JUSTE = 1200; // bonne réponse : passage automatique
 
 const ECRANS = ["e-lien", "e-inscription", "e-attente", "e-question", "e-plus", "e-fin"];
 function montrer(id) { ECRANS.forEach((x) => $(x).classList.toggle("cache", x !== id)); }
@@ -153,7 +154,14 @@ function afficherRetour(v) {
   son(v.juste ? "juste" : "faux");
   if (!v.juste && navigator.vibrate) navigator.vibrate(120);
   const c = $("continuer");
-  const fin = Date.now() + (v.juste ? BLOCAGE_JUSTE : BLOCAGE_FAUX);
+  if (v.juste) {
+    // Bonne réponse : pas de bouton, la question suivante arrive seule après un court affichage.
+    c.classList.add("cache");
+    setTimeout(continuer, AFFICHAGE_JUSTE);
+    return;
+  }
+  c.classList.remove("cache");
+  const fin = Date.now() + BLOCAGE_FAUX;
   c.disabled = true;
   const tic = () => {
     const reste = Math.ceil((fin - Date.now()) / 1000);
@@ -163,12 +171,15 @@ function afficherRetour(v) {
   tic();
 }
 
-$("continuer").addEventListener("click", () => {
+$("continuer").addEventListener("click", continuer);
+
+function continuer() {
+  if (!retourVisible) return;
   retourVisible = false;
   $("e-retour").classList.add("cache");
   if (enReserve) afficherQuestion(enReserve);
   else { $("q-texte").textContent = "Question suivante…"; $("q-props").replaceChildren(); }
-});
+}
 
 function afficherFin() {
   montrer("e-fin");

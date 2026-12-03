@@ -5,6 +5,8 @@ import { fb, r } from "../js/firebase.js";
 import { EQUIPES, PALIERS, RACINE, idAleatoire, melanger, mmss, debloquerSon, son } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
+// Texte d'une réponse : espaces nettoyés, espace insécable avant « % ».
+const txt = (s) => String(s ?? "").trim().replace(/\s+/g, " ").replace(/(\d) ?%/g, "$1 %");
 const norm = (s) => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 const S = {
@@ -26,7 +28,8 @@ async function chargerFichier(ev) {
   try {
     const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
     if (!wb.Sheets["Questions"]) throw new Error("onglet « Questions » introuvable");
-    S.lignes = XLSX.utils.sheet_to_json(wb.Sheets["Questions"], { defval: "" });
+    // raw:false : le texte tel qu'Excel l'affiche (0,5 au format pourcentage → « 50% » et non « 0.5 »).
+    S.lignes = XLSX.utils.sheet_to_json(wb.Sheets["Questions"], { defval: "", raw: false });
     const docs = wb.Sheets["Documents"] ? XLSX.utils.sheet_to_json(wb.Sheets["Documents"], { defval: "" }) : [];
     S.docsActifs = new Set(docs.filter((d) => norm(d.actif) === "oui").map((d) => String(d.code).trim()));
     S.docsConnus = docs.length > 0;
@@ -44,8 +47,8 @@ function filtrerBanque() {
   for (const l of S.lignes) {
     const q = {
       id: String(l.id).trim(), niveau: String(l.niveau).trim() || "M", document: String(l.document).trim(),
-      question: String(l.question).trim(), bonne: String(l.bonne_reponse).trim(),
-      fausses: [l.fausse_1, l.fausse_2, l.fausse_3].map((x) => String(x).trim()),
+      question: String(l.question).trim(), bonne: txt(l.bonne_reponse),
+      fausses: [l.fausse_1, l.fausse_2, l.fausse_3].map(txt),
       explication: String(l.explication).trim()
     };
     if (!q.id || !q.question || !q.bonne || q.fausses.some((x) => !x)) continue;
