@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PERFexpress – Test de connexion</title>
+<style>
+  :root { --bg:#10131a; --carte:#1b2130; --texte:#eef1f6; --doux:#9aa4b8; --ok:#2fbf71; --ko:#e5484d; --att:#f5a524; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--texte); font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.5rem; margin:.2em 0 .1em; letter-spacing:.02em; }
+  h1 span { color:var(--att); }
+  .sous { color:var(--doux); margin:0 0 16px; }
+  .verdict { padding:14px 16px; border-radius:10px; font-weight:700; font-size:1.15rem; margin-bottom:14px; background:var(--carte); border-left:6px solid var(--att); }
+  .verdict.ok { border-color:var(--ok); } .verdict.ko { border-color:var(--ko); }
+  ul.tests { list-style:none; padding:0; margin:0 0 16px; }
+  ul.tests li { display:flex; gap:12px; align-items:flex-start; background:var(--carte); border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+  .pastille { flex:0 0 2rem; height:2rem; border-radius:50%; display:grid; place-items:center; font-weight:800; color:#10131a; background:var(--att); }
+  .ok .pastille { background:var(--ok); } .ko .pastille { background:var(--ko); color:#fff; }
+  .nom { font-weight:600; } .detail { color:var(--doux); font-size:.9rem; word-break:break-word; }
+  section { background:var(--carte); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+  h2 { font-size:1rem; margin:0 0 8px; }
+  label { display:block; color:var(--doux); font-size:.9rem; margin-bottom:4px; }
+  input { width:100%; padding:10px; border-radius:8px; border:1px solid #3a4458; background:#0c0f15; color:var(--texte); font-size:1rem; }
+  .boutons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { padding:10px 14px; border-radius:8px; border:0; background:#2d6cdf; color:#fff; font-size:1rem; cursor:pointer; }
+  button.second { background:#3a4458; }
+  #appareils { list-style:none; padding:0; margin:0; }
+  #appareils li { padding:6px 0; border-bottom:1px solid #2a3142; display:flex; justify-content:space-between; gap:8px; }
+  #appareils li:last-child { border-bottom:0; }
+  .moi { color:var(--att); }
+  .petit { color:var(--doux); font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PERF<span>express</span></h1>
+  <p class="sous">Test de connexion de cet appareil</p>
+
+  <div id="verdict" class="verdict">Test en cours…</div>
+
+  <ul class="tests">
+    <li id="t-site"><div class="pastille">…</div><div><div class="nom">Site du jeu</div><div class="detail">Vérification…</div></div></li>
+    <li id="t-sdk"><div class="pastille">…</div><div><div class="nom">Bibliothèque Firebase (www.gstatic.com)</div><div class="detail">Chargement…</div></div></li>
+    <li id="t-base"><div class="pastille">…</div><div><div class="nom">Base temps réel (firebasedatabase.app)</div><div class="detail">En attente…</div></div></li>
+    <li id="t-rtt"><div class="pastille">…</div><div><div class="nom">Échange en temps réel</div><div class="detail">En attente…</div></div></li>
+  </ul>
+
+  <section>
+    <h2>Appareils connectés en ce moment : <span id="nb">–</span></h2>
+    <ul id="appareils"><li class="petit">En attente de la base…</li></ul>
+    <p class="petit">Ouvrez cette page sur plusieurs téléphones : chacun doit apparaître ici en quelques secondes, sur tous les écrans.</p>
+  </section>
+
+  <section>
+    <h2>Nom de cet appareil (facultatif)</h2>
+    <label for="nom">Ex. « Ancien PC », « Tel Julie ». 20 caractères maximum.</label>
+    <input id="nom" maxlength="20" autocomplete="off">
+  </section>
+
+  <section>
+    <h2>Tests complémentaires</h2>
+    <div class="boutons">
+      <button id="b-son" type="button">Tester le son</button>
+      <button id="b-vib" type="button" class="second">Tester le vibreur</button>
+      <button id="b-relancer" type="button" class="second">Relancer le test</button>
+    </div>
+    <p class="petit" id="info-comp">Le vibreur ne fonctionne pas sur iPhone : c'est normal.</p>
+  </section>
+
+  <p class="petit" id="infos"></p>
+</main>
+
+<script type="module">
+import { firebaseConfig, FIREBASE_SDK } from "../js/config.js";
+
+const $ = (id) => document.getElementById(id);
+const resultats = {};
+
+function etat(id, statut, detail) {
+  const li = $(id);
+  li.className = statut;
+  li.querySelector(".pastille").textContent = statut === "ok" ? "✓" : statut === "ko" ? "✗" : "…";
+  li.querySelector(".detail").textContent = detail;
+  resultats[id] = statut;
+  verdict();
+}
+
+function verdict() {
+  const v = $("verdict");
+  const ids = ["t-site", "t-sdk", "t-base", "t-rtt"];
+  if (ids.some((i) => resultats[i] === "ko")) {
+    v.className = "verdict ko";
+    v.textContent = "✗ Cet appareil ne pourra pas jouer en l'état. Notez la ligne en rouge.";
+  } else if (ids.every((i) => resultats[i] === "ok")) {
+    v.className = "verdict ok";
+    v.textContent = "✓ Cet appareil est prêt pour PERFexpress.";
+  } else {
+    v.className = "verdict";
+    v.textContent = "Test en cours…";
+  }
+}
+
+function libelleAppareil() {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android"
+    : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Autre";
+  const nav = /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Edg\//.test(ua) ? "Edge"
+    : /Firefox|FxiOS/.test(ua) ? "Firefox" : /CriOS|Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Navigateur inconnu";
+  const reseau = navigator.connection && navigator.connection.effectiveType ? " · réseau " + navigator.connection.effectiveType : "";
+  return os + " · " + nav + reseau;
+}
+
+function lireNom() { try { return localStorage.getItem("perfexpress-nom") || ""; } catch { return ""; } }
+function ecrireNom(v) { try { localStorage.setItem("perfexpress-nom", v); } catch {} }
+
+// 1. Site
+etat("t-site", "ok", "Page chargée depuis " + location.host);
+$("infos").textContent = "Appareil : " + libelleAppareil() + " · écran " + screen.width + "×" + screen.height;
+
+// 2 à 4. Firebase
+const id = "a" + Math.random().toString(36).slice(2, 10);
+let fb, db, monRef;
+
+async function demarrer() {
+  try {
+    const [app, base] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK}/firebase-database.js`)
+    ]);
+    fb = base;
+    db = base.getDatabase(app.initializeApp(firebaseConfig));
+    etat("t-sdk", "ok", "Chargée (version " + FIREBASE_SDK + ")");
+  } catch (e) {
+    etat("t-sdk", "ko", "Bloquée ou injoignable : " + (e && e.message ? e.message : e));
+    etat("t-base", "ko", "Impossible sans la bibliothèque");
+    etat("t-rtt", "ko", "Impossible sans la bibliothèque");
+    return;
+  }
+
+  // Connexion à la base
+  etat("t-base", "", "Connexion…");
+  const delai = setTimeout(() => {
+    if (resultats["t-base"] !== "ok") etat("t-base", "ko", "Pas de connexion après 15 s : domaine probablement bloqué par le réseau.");
+  }, 15000);
+  fb.onValue(fb.ref(db, ".info/connected"), (snap) => {
+    if (snap.val() === true) { clearTimeout(delai); etat("t-base", "ok", "Connectée (Belgique, europe-west1)"); }
+    else if (resultats["t-base"] === "ok") etat("t-base", "ko", "Connexion perdue, reconnexion automatique en cours…");
+  });
+
+  // Liste des appareils
+  fb.onValue(fb.ref(db, "connexion"), (snap) => {
+    const liste = [];
+    snap.forEach((c) => { liste.push({ id: c.key, ...c.val() }); });
+    $("nb").textContent = liste.length;
+    const ul = $("appareils");
+    ul.replaceChildren();
+    liste.sort((a, b) => (a.t || 0) - (b.t || 0)).forEach((a) => {
+      const li = document.createElement("li");
+      const g = document.createElement("span");
+      g.textContent = (a.nom ? a.nom + " — " : "") + a.label;
+      if (a.id === id) { g.className = "moi"; g.textContent += " (cet appareil)"; }
+      const d = document.createElement("span");
+      d.className = "petit";
+      d.textContent = typeof a.rtt === "number" ? a.rtt + " ms" : "";
+      li.append(g, d);
+      ul.append(li);
+    });
+  }, (err) => {
+    $("appareils").innerHTML = "";
+    const li = document.createElement("li"); li.className = "petit";
+    li.textContent = "Lecture refusée : " + err.message; $("appareils").append(li);
+  });
+
+  monRef = fb.ref(db, "connexion/" + id);
+  fb.onDisconnect(monRef).remove().catch(() => {});
+  await mesurer();
+}
+
+async function mesurer() {
+  etat("t-rtt", "", "Mesure…");
+  try {
+    const debut = performance.now();
+    const t = Date.now();
+    const enregistrement = { label: libelleAppareil().slice(0, 60), t };
+    const nom = $("nom").value.trim().slice(0, 20);
+    if (nom) enregistrement.nom = nom;
+    // Écriture, puis attente de la confirmation du serveur
+    await Promise.race([
+      fb.set(monRef, enregistrement),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("pas de réponse après 10 s")), 10000))
+    ]);
+    const rtt = Math.round(performance.now() - debut);
+    await fb.update(monRef, { rtt });
+    etat("t-rtt", rtt < 1000 ? "ok" : "", rtt < 1000
+      ? "Aller-retour avec le serveur : " + rtt + " ms"
+      : "Aller-retour lent : " + rtt + " ms (jouable, mais à surveiller)");
+    if (rtt >= 1000) { resultats["t-rtt"] = "ok"; verdict(); }
+  } catch (e) {
+    etat("t-rtt", "ko", "Écriture refusée ou impossible : " + (e && e.message ? e.message : e));
+  }
+}
+
+// Nom de l'appareil
+$("nom").value = lireNom();
+$("nom").addEventListener("change", () => {
+  ecrireNom($("nom").value.trim());
+  if (monRef) mesurer();
+});
+
+// Son (Web Audio, aucun fichier)
+$("b-son").addEventListener("click", () => {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [523, 659, 784].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.11);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.12); o.stop(ctx.currentTime + i * 0.12 + 0.12);
+    });
+    $("info-comp").textContent = "Son joué : vous devez avoir entendu trois notes montantes.";
+  } catch (e) { $("info-comp").textContent = "Son impossible : " + e.message; }
+});
+
+// Vibreur
+$("b-vib").addEventListener("click", () => {
+  const ok = navigator.vibrate ? navigator.vibrate([120, 60, 120]) : false;
+  $("info-comp").textContent = ok ? "Vibration envoyée." : "Vibreur non disponible sur cet appareil (normal sur iPhone).";
+});
+
+$("b-relancer").addEventListener("click", () => { if (monRef) mesurer(); else location.reload(); });
+
+demarrer();
+</script>
+</body>
+</html>

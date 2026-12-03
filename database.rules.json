@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "connexion": {
+      ".read": true,
+      "$id": {
+        ".write": "$id.length <= 20",
+        ".validate": "newData.hasChildren(['label', 't'])",
+        "label": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "nom": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "t": { ".validate": "newData.isNumber()" },
+        "rtt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "$autre": { ".validate": false }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# La banque de questions ne doit JAMAIS être publiée (dépôt public).
+*.xlsx
+*.xls
+*.csv
+questions*.json
+banque*
