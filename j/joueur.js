@@ -2,7 +2,8 @@
 import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
-  idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut
+  idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
+  traitsVitesse, flammeHTML, majFlamme, majCompte
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@ const E = Number(params.get("e"));
 const BLOCAGE_FAUX = 5000;    // mauvaise réponse : lire l'explication avant de continuer
 const AFFICHAGE_JUSTE = 1200; // bonne réponse : passage automatique
 const EFFET_REDUIT_MS = 4000; // effets réduits : un malus visuel devient une simple attente
-const LTV_MS = 4000, R30_PAS = 1500;
+const LTV_MS = 4000, R30_PAS = 1500, R30_PAS_CARTES = 1000;
 const maintenant = () => Date.now();
 
 const ECRANS = ["e-lien", "e-inscription", "e-attente", "e-question", "e-plus", "e-fin"];
@@ -26,14 +27,19 @@ let enReserve = null;     // question suivante reçue pendant la correction
 let reduits = lire("pfx-reduits") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 let jetonProps = 0;       // annule les apparitions différées d'une question précédente
 let ralentir = false;     // R30 en attente pour la prochaine question
+let choix = null;         // choix de carte en cours { fin, fait }
+let decalage = 0;         // écart entre l'horloge du téléphone et celle du serveur Firebase
 
 /** Effets en cours. cle -> { code, debut, fin, de, bloquant, reduit, nuages } (horloge locale). */
 const effets = new Map();
+const historique = [];    // tous les effets reçus (pour suspendre le chrono des cartes)
 let bonus = null;         // { code, fin }
 
 function son(t) { if (!reduits) sonBrut(t); }
 function vibrer(ms) { if (!reduits && navigator.vibrate) navigator.vibrate(ms); }
 function nomEquipe(i) { const x = EQUIPES[i]; return x ? `${x.forme} Équipe ${x.nom}` : ""; }
+function vitesse(couleur) { if (!reduits) traitsVitesse(couleur); }
+$("flamme-ico").innerHTML = flammeHTML();
 
 if (!P || !Number.isInteger(E) || E < 0 || E > 5) {
   montrer("e-lien");
@@ -59,7 +65,10 @@ async function init() {
 
 $("reduits").addEventListener("change", () => { reduits = $("reduits").checked; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
 $("reglages").addEventListener("click", () => { reduits = !reduits; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
-function majReglages() { $("reglages").textContent = `Effets réduits : ${reduits ? "oui" : "non"} (toucher pour changer)`; }
+function majReglages() {
+  $("reglages").textContent = `Effets réduits : ${reduits ? "oui" : "non"} (toucher pour changer)`;
+  document.body.classList.toggle("reduits", reduits);
+}
 
 $("monter").addEventListener("click", async () => {
   debloquerSon();
@@ -124,6 +133,8 @@ function rejoindre(id) {
     const q = s.val();
     if (!q || statut === "fini") return;
     if (affichee && q.n <= affichee.n) return;
+    // Freinage pendant un choix de carte : appliqué juste après le choix (le choix n'est pas perdu).
+    if (q.frein && choix) { enReserve = q; return; }
     if (q.frein) { attendRetour = false; retourVisible = false; enReserve = null; afficherQuestion(q); return; }
     if (attendRetour || retourVisible) { enReserve = q; return; }
     afficherQuestion(q);
@@ -135,6 +146,7 @@ function rejoindre(id) {
     afficherRetour(v);
   });
 
+  fb.onValue(r(".info/serverTimeOffset"), (s) => { decalage = s.val() || 0; });
   ecouterEffets(id);
   setInterval(tic, 200);
 }
@@ -248,29 +260,60 @@ function boutonCarte(code, surClic) {
   return b;
 }
 
+/** Un malus bloquant (ou son avertissement) est à l'écran. */
+function bloque() { const t = maintenant(); return [...effets.values()].some((x) => t < x.debut || (x.bloquant && t < x.fin)); }
+/** Durée, entre a et b, pendant laquelle un avertissement ou un malus bloquant couvrait l'écran. */
+function tempsBloque(a, b) {
+  let s = 0;
+  for (const x of historique) {
+    const fin = x.bloquant ? x.fin : x.debut;
+    s = Math.max(s, Math.min(b, fin) - Math.max(a, x.recu));
+  }
+  return Math.max(0, s);
+}
+
 function proposerCartes(offre) {
   son("carte");
   const zone = $("cartes");
-  let fait = false;
-  const fin = maintenant() + CHOIX_CARTE_MS;
-  const terminer = () => { if (fait) return; fait = true; setTimeout(continuer, 600); };
-  zone.replaceChildren(...offre.cartes.map((code) => boutonCarte(code, (c, b) => {
-    if (fait) return;
+  const c = { fin: maintenant() + CHOIX_CARTE_MS, fait: false };
+  choix = c;
+  const terminer = () => { if (c.fait) return; c.fait = true; choix = null; setTimeout(continuer, 600); };
+  zone.replaceChildren(...offre.cartes.map((code) => boutonCarte(code, (cc, b) => {
+    if (c.fait || b.classList.contains("masque") || bloque()) return;
     b.classList.add("choisi");
     zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
-    fb.set(r(`parties/${P}/choix/${monId}`), { n: offre.n, code: c });
+    fb.set(r(`parties/${P}/choix/${monId}`), { n: offre.n, code: cc });
     terminer();
   })));
   $("choix-cartes").classList.remove("cache");
   $("choix-cartes").scrollIntoView({ behavior: reduits ? "auto" : "smooth", block: "end" });
+  // Effets déjà en cours : ils s'appliquent aussi aux cartes.
+  if (actif("equipe:E6")) ralentirCartes(LTV_MS, 0);
+  if (actif("perso") && effets.get("perso").code === "R30") ralentirCartes(0, R30_PAS_CARTES);
+  let avant = maintenant();
   const jauge = () => {
-    if (fait) return;
-    const reste = fin - maintenant();
-    $("jauge-cartes").style.width = `${Math.max(0, (reste / CHOIX_CARTE_MS) * 100)}%`;
+    if (c.fait) return;
+    const t = maintenant();
+    c.fin += tempsBloque(avant, t); // chrono suspendu pendant un malus bloquant (ou son avertissement)
+    avant = t;
+    const reste = c.fin - t;
+    $("jauge-cartes").style.width = `${Math.max(0, Math.min(1, reste / CHOIX_CARTE_MS) * 100)}%`;
     if (reste <= 0) { zone.querySelectorAll("button").forEach((x) => { x.disabled = true; }); terminer(); }
     else requestAnimationFrame(jauge);
   };
   jauge();
+}
+
+/** LTV / Ralentissement 30 pendant un choix de carte : cartes masquées puis révélées, délai prolongé d'autant. */
+function ralentirCartes(base, pas) {
+  if (!choix) return;
+  const jeton = choix;
+  const bs = [...$("cartes").querySelectorAll("button")];
+  bs.forEach((b, k) => {
+    b.classList.add("masque");
+    setTimeout(() => { if (choix === jeton) b.classList.remove("masque"); }, base + k * pas);
+  });
+  choix.fin += base + (bs.length - 1) * pas;
 }
 
 // ---------------------------------------------------------------- Effets reçus
@@ -283,15 +326,21 @@ function ajouterEffet(cle, code, dureeMs, de) {
   const reduit = reduits && visuel;
   const duree = reduit ? EFFET_REDUIT_MS : dureeMs;
   const avert = C.type === "malus" || C.cible === "tete" || C.cible === "moitie" ? AVERTISSEMENT_MS : 0;
-  const x = { code, debut: t + avert, fin: t + avert + duree, duree, de, reduit, bloquant: !!C.bloquant || reduit };
+  const x = { code, recu: t, debut: t + avert, fin: t + avert + duree, duree, de, reduit, bloquant: !!C.bloquant || reduit };
   effets.set(cle, x);
+  historique.push(x);
+  if (historique.length > 30) historique.shift();
   if (avert) { son("malus"); vibrer([60, 40, 60]); }
   if (code === "R30") setTimeout(() => {
     // Appliqué à la question affichée si elle n'a pas encore reçu de réponse, sinon à la suivante.
     ralentir = true;
-    if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee);
+    if (choix) ralentirCartes(0, R30_PAS_CARTES);
+    else if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee);
   }, avert);
-  if (code === "E6") setTimeout(() => { if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee); }, avert);
+  if (code === "E6") setTimeout(() => {
+    if (choix) ralentirCartes(LTV_MS, 0);
+    else if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee);
+  }, avert);
   if (code === "M1" && !reduit) x.nuages = true;
 }
 
@@ -311,7 +360,7 @@ function ecouterEffets(id) {
     const v = s.val();
     if (fxVu === null) { fxVu = v ? v.n : 0; return; }
     if (!v) return;
-    if (v.fini) { if (v.code === "CF") effets.delete("perso"); return; }
+    if (v.fini) { if (v.code === "CF") { const p = effets.get("perso"); if (p) p.fin = Math.min(p.fin, maintenant()); effets.delete("perso"); } return; }
     if (v.n <= fxVu) return;
     fxVu = v.n;
     if (v.esquive) { annoncer(`TUNNEL : ${CARTES[v.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); return; }
@@ -322,7 +371,7 @@ function ecouterEffets(id) {
   fb.onValue(r(`parties/${P}/bonus/${id}`), (s) => {
     const v = s.val();
     if (!v) { bonus = null; return; }
-    if (!bonus || bonus.t !== v.t) { bonus = { code: v.code, t: v.t, fin: v.duree ? maintenant() + v.duree : Infinity, duree: v.duree }; son("bonus"); }
+    if (!bonus || bonus.t !== v.t) { bonus = { code: v.code, t: v.t, fin: v.duree ? maintenant() + v.duree : Infinity, duree: v.duree }; son("bonus"); vitesse("#2fbf71"); }
   });
 
   // Équipe : effets d'équipe, vote, place, entraide.
@@ -336,8 +385,14 @@ function ecouterEffets(id) {
     else if (efx && efx.n > efxVu) {
       efxVu = efx.n;
       if (efx.esquive) { annoncer(`TUNNEL LONG : ${CARTES[efx.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); }
-      else ajouterEffet("equipe:" + efx.code, efx.code, efx.duree, efx.de);
+      else {
+        ajouterEffet("equipe:" + efx.code, efx.code, efx.duree, efx.de);
+        if (CARTES[efx.code].cible === "soi") vitesse(efx.code === "E2" ? "#ffffff" : "#2fbf71");
+      }
     }
+    // Flamme d'équipe : téléphones ayant atteint le palier en cours
+    majFlamme($("flamme-ico"), v.flamme);
+    $("flamme-txt").textContent = (v.palier || 0) >= PALIERS.length ? "tous paliers" : `${v.flammeN || 0}/${v.flammeT || 0}`;
     // Vote de palier
     if (v.vote && v.vote.n !== voteVu) { voteVu = v.vote.n; ouvrirVote(v.vote); }
     if (!v.vote) $("voile-vote").classList.add("cache");
@@ -379,6 +434,7 @@ function majAide(aide, cf) {
 
 function ouvrirVote(vote) {
   son("palier");
+  vitesse("#ffd23f");
   vibrer([80, 60, 80]);
   $("vote-palier").textContent = vote.palier || "";
   $("vote-msg").textContent = "Égalité : la voix de celui qui a complété la flamme l'emporte.";
@@ -449,7 +505,10 @@ function tic() {
     remplirBandeau($("fx-perso"), "malus", `VOUS SUBISSEZ : ${C.nom.toUpperCase()}`, [C.subi, origine(perso.de)].filter(Boolean).join(" — "), (perso.fin - t) / perso.duree);
     if (perso.nuages) nuages(perso, t);
   } else $("fx-perso").classList.add("cache");
-  $("q-props").classList.toggle("miroir", !!perso && perso.code === "ITCS" && !perso.reduit && perso.debut <= t);
+  // Contre-sens : question, propositions, cartes et vote en miroir.
+  document.body.classList.toggle("miroir", !!perso && perso.code === "ITCS" && !perso.reduit && perso.debut <= t);
+  // Compte à rebours des 15 dernières secondes de la manche (horloge du serveur Firebase).
+  majCompte($("compte"), statut === "en_cours" && meta.finServeur ? meta.finServeur - (t + decalage) : 0);
 
   // Bandeau des effets d'équipe (le plus récent).
   const eq = [...effets.entries()].filter(([c, x]) => c.startsWith("equipe:") && x.debut <= t).map(([, x]) => x).pop();
@@ -466,19 +525,29 @@ function tic() {
   } else $("fx-bonus").classList.add("cache");
 }
 
-/** Brouillard : 3 à 5 nuages qui s'estompent sur la durée de l'effet. */
+/**
+ * Brouillard : voile laiteux + 7 nuages épais répartis du haut en bas de l'écran.
+ * Opaque pendant la première moitié de l'effet, puis s'estompe.
+ */
 function nuages(x, t) {
   const zone = $("nuages");
   if (!zone.childElementCount) {
-    const n = 3 + Math.floor(Math.random() * 3);
+    zone.append(document.createElement("b"));
+    const nom = document.createElement("p");
+    nom.className = "nom-brouillard";
+    nom.textContent = "BROUILLARD";
+    zone.append(nom);
+    const n = 7;
     for (let k = 0; k < n; k++) {
       const i = document.createElement("i");
-      i.style.left = `${Math.random() * 60 - 10}vw`;
-      i.style.top = `${20 + Math.random() * 60}vh`;
+      i.style.left = `${(k % 2 ? 15 : -25) + Math.random() * 25}vw`;
+      i.style.top = `${-8 + (k * 100) / n + Math.random() * 6}vh`;
+      i.style.animationDelay = `${-Math.random() * 4}s`;
       zone.append(i);
     }
   }
-  zone.style.opacity = String(Math.max(0, (x.fin - t) / x.duree));
+  const part = (x.fin - t) / x.duree;
+  zone.style.opacity = String(Math.max(0, Math.min(1, part * 2)));
 }
 
 // Marche à vue : le faisceau suit le doigt.

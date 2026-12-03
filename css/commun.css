@@ -27,3 +27,26 @@ input, select { font: inherit; padding: 10px; border-radius: 8px; border: 1px so
 .signal i.vert { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 @keyframes pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .signal i.jaune { animation: none; } }
+
+/* Traits de vitesse (bonus, palier) : traversent l'écran de droite à gauche en ~1 s */
+.vitesse { position: fixed; inset: 0; pointer-events: none; z-index: 9; overflow: hidden; }
+.vitesse i { position: absolute; right: -70vw; height: 3px; border-radius: 2px; opacity: .85; animation: trait linear both; }
+@keyframes trait { to { transform: translateX(-180vw); } }
+
+/* Flamme d'équipe qui se remplit de bas en haut */
+.flamme-ico { position: relative; display: inline-block; width: 22px; height: 28px; vertical-align: middle; }
+.flamme-ico svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flamme-ico .fl-fond path { fill: #3a4458; }
+.flamme-ico .fl-feu path { fill: #ff8a3d; }
+.flamme-ico .fl-feu { transition: clip-path .6s ease-out; }
+.flamme-ico.pleine .fl-feu path { fill: #ffd23f; }
+.flamme-ico.attise { animation: attise .6s ease-out; }
+@keyframes attise { 40% { transform: scale(1.4); filter: drop-shadow(0 0 6px #ff8a3d); } }
+
+/* Compte à rebours des dernières secondes, en transparence */
+.compte { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3;
+  font-family: var(--police-titre); font-size: 40vmin; color: #fff; opacity: .16; }
+.compte.fin { color: var(--ko); opacity: .26; }
+.compte span { animation: bat .9s ease-out; }
+@keyframes bat { from { transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { .compte span, .flamme-ico.attise { animation: none; } }

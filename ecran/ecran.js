@@ -4,7 +4,7 @@
 import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
-  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son
+  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -30,11 +30,12 @@ const S = {
   banque: [], parId: {},
   nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4,
   equipes: [], joueurs: {}, prochainNum: 101,
-  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: []
+  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
 
 // Tests en local uniquement : état consultable depuis la console.
 if (location.hostname === "localhost") window.__S = S;
+fb.onValue(r(".info/serverTimeOffset"), (s) => { S.decalage = s.val() || 0; });
 
 // ---------------------------------------------------------------- 1. Banque de questions
 $("fichier").addEventListener("change", chargerFichier);
@@ -129,7 +130,7 @@ function afficherAccueil() {
     c.className = "carte equipe-accueil";
     c.style.borderTopColor = e.couleur;
     c.innerHTML = `<div class="pastille-equipe"></div><div class="qr"></div><div class="url doux"></div>
-      <div><span class="nb-connectes">0</span> <span class="doux">téléphone(s)</span></div><ul></ul>`;
+      <div class="quai"></div><div><span class="nb-connectes">0</span> <span class="doux">téléphone(s)</span></div><ul></ul>`;
     const pe = c.querySelector(".pastille-equipe");
     pe.style.background = e.couleur; pe.textContent = `${e.forme} Équipe ${e.nom}`;
     c.querySelector(".url").textContent = urlJoueur(e.i);
@@ -151,6 +152,7 @@ function majAccueil() {
     const m = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne);
     total += m.length;
     c.querySelector(".nb-connectes").textContent = m.length;
+    majQuai(c, e, m.slice().sort((a, b) => (a.num || 0) - (b.num || 0)));
     const ul = c.querySelector("ul");
     ul.replaceChildren(...m.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
   });
@@ -214,6 +216,7 @@ function demarrer() {
     e.actif = true;
     e.nbTel = n;
     e.seuil = Math.min(S.seuilMax, n);
+    membres(e).sort((a, b) => a.num - b.num).forEach((J, k) => { J.wagon = k; });
     // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée.
     e.fenetre = Math.min(S.banque.length, Math.max(3, Math.round(n * 1.5)));
     e.curseurs = { F: 0, M: 0, D: 0 };
@@ -272,7 +275,7 @@ function mancheSuivante() {
 
 function ecrireMeta(extra = {}) {
   fb.update(r(`parties/${S.p}/meta`), {
-    statut: S.statut, finPrevue: S.finPrevue, restantMs: S.restantMs, dureeMs: S.dureeMs,
+    statut: S.statut, finPrevue: S.finPrevue, finServeur: S.finPrevue + S.decalage, restantMs: S.restantMs, dureeMs: S.dureeMs,
     manche: S.manche, nbManches: S.nbManches, nbActives: S.equipes.filter((e) => e.actif).length, ...extra
   });
 }
@@ -359,7 +362,7 @@ function ecrireEquipes() {
   for (const e of S.equipes) {
     const p = `${e.i}/`;
     maj[p + "gares"] = e.gares; maj[p + "points"] = Math.round(points(e) * 10) / 10; maj[p + "actif"] = e.actif;
-    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "rang"] = e.actif ? e.rang : null;
+    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "flammeN"] = flammeN(e); maj[p + "flammeT"] = membres(e).length; maj[p + "rang"] = e.actif ? e.rang : null;
   }
   fb.update(r(`parties/${S.p}/equipes`), maj);
 }
@@ -451,7 +454,7 @@ function offrirCarte(J) {
   cartes.push(tirerMalus(cartes));
   cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) : tirerMalus(cartes));
   J.offreN++;
-  J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 3000 };
+  J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 25000 };
   return { n: J.offre.n, cartes: J.offre.cartes };
 }
 
@@ -494,6 +497,7 @@ function jouerMalus(J, code) {
     if (V.protegeFin > t || C.tunnelFin > t) {
       fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code, de, esquive: true });
       evenement(`${etiquette(J)} envoie ${CARTES[code].nom.toUpperCase()} à ${etiquette(V)}… évité grâce au tunnel !`);
+      chocWagon(V, code, true);
       return;
     }
     const duree = code === "CF" ? CARTES.CF.duree : CARTES[code].duree;
@@ -501,6 +505,7 @@ function jouerMalus(J, code) {
     fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code, de, duree });
     son("malus");
     evenement(`${etiquette(J)} envoie ${CARTES[code].nom.toUpperCase()} à ${etiquette(V)}`);
+    chocWagon(V, code, false);
     if (code === "M4") freinage(V);
     if (code === "CF") arretAbsolu(V);
     return;
@@ -553,11 +558,21 @@ function flamme(E) {
   if (!m.length) return 0;
   return m.filter((j) => j.score >= PALIERS[E.palier]).length / m.length;
 }
+function flammeN(E) {
+  if (!E.actif || E.palier >= PALIERS.length) return membres(E).length;
+  return membres(E).filter((j) => j.score >= PALIERS[E.palier]).length;
+}
+/** Traits de vitesse sur la voie d'une équipe (palier, TGV, tunnel). */
+function vitessePiste(E, couleur) {
+  const v = document.querySelector(`.piste[data-equipe="${E.i}"] .voie`);
+  if (v) traitsVitesse(couleur, v);
+}
 
 function verifierPalier(E, idDeclencheur) {
   while (E.palier < PALIERS.length && flamme(E) >= 1) {
     E.palier++;
     son("palier");
+    vitessePiste(E, "#ffd23f");
     S.bandeau = `🔥 Équipe ${E.nom} franchit le palier ${E.palier} !`;
     S.bandeauJusqua = maintenant() + 5000;
     evenement(`🔥 ${E.forme} ${E.nom} franchit le palier ${E.palier} : vote d'équipe`);
@@ -633,6 +648,7 @@ function jouerCarteEquipe(E, code) {
   const de = { e: E.i, nom: `Équipe ${E.nom}` };
   const nom = CARTES[code].nom.toUpperCase();
   son("carte");
+  if (code === "E1" || code === "E2") vitessePiste(E, code === "E2" ? "#ffffff" : "#2fbf71");
   if (code === "E1") { E.tunnelFin = t + CARTES.E1.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} entre dans un TUNNEL LONG (30 s)`); return; }
   if (code === "E2") { E.tgvFin = t + CARTES.E2.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} passe en TGV (30 s)`); return; }
   const cibles = code === "E6"
@@ -641,13 +657,14 @@ function jouerCarteEquipe(E, code) {
   if (!cibles.length) { evenement(`${E.forme} ${E.nom} : ${nom} sans effet (adversaires déjà visés 2 fois dans la minute)`); return; }
   for (const C of cibles) {
     C.malusRecus.push(t);
-    if (C.tunnelFin > t) { envoyerEffetEquipe(C, code, de, { esquive: true }); evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}… évité grâce au tunnel !`); continue; }
+    if (C.tunnelFin > t) { envoyerEffetEquipe(C, code, de, { esquive: true }); chocTrain(C, code, true); evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}… évité grâce au tunnel !`); continue; }
     if (code === "E5") { C.gares = Math.max(0, C.gares - 2); }
     if (code === "E6") C.ltvFin = t + AVERTISSEMENT_MS + CARTES.E6.duree;
     if (code === "E7") C.itcFin = t + AVERTISSEMENT_MS + CARTES.E7.duree;
     envoyerEffetEquipe(C, code, de);
     son("malus");
     evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}`);
+    chocTrain(C, code, false);
   }
   ecrireEquipes();
   majPistes();
@@ -677,12 +694,13 @@ function construirePistes() {
     const d = document.createElement("div");
     d.className = "piste";
     d.dataset.equipe = e.i;
-    d.innerHTML = `<div><div class="nom"></div><div class="petit doux info"></div><div class="flamme"><div></div></div></div>
-      <div class="voie"><div class="rail"></div><span class="terminus">🏁</span><span class="train">🚂</span></div>
+    d.innerHTML = `<div><div class="nom"></div><div class="petit doux info"></div><div class="ligne-flamme"><span class="flamme-ico">${flammeHTML()}</span><div class="flamme"><div></div></div></div></div>
+      <div class="voie"><div class="rail"></div><span class="terminus">🏁</span><span class="train"></span></div>
       <div><div class="score"></div><div class="etats"></div></div>`;
     const nom = d.querySelector(".nom");
     nom.textContent = `${e.forme} ${e.nom}`; nom.style.color = e.couleur;
     d.querySelector(".info").textContent = `${e.nbTel} tél. · ${e.seuil} bonne(s) rép. pour acquérir une question`;
+    d.querySelector(".train").append(convoiEl(e.couleur, e.nbTel));
     const voie = d.querySelector(".voie");
     for (let k = 1; k <= 9; k++) {
       const g = document.createElement("span");
@@ -702,11 +720,15 @@ function majPistes() {
     const d = document.querySelector(`.piste[data-equipe="${e.i}"]`);
     if (!d) continue;
     const pos = position(e);
-    d.querySelector(".train").style.left = `calc(16px + (100% - 56px) * ${pos})`;
+    const tr = d.querySelector(".train");
+    tr.style.left = `calc(16px + (100% - 56px) * ${pos})`;
+    tr.style.transform = `translateX(${(-pos * 100).toFixed(1)}%)`;
+    majConvoi(e, d, t);
     d.querySelectorAll(".gare").forEach((g, k) => g.classList.toggle("passee", (k + 1) / 10 <= pos));
     d.querySelector(".score").textContent = `${points(e).toFixed(1)} pts`;
     d.querySelector(".score").title = `${e.gares} question(s) acquise(s)`;
     d.querySelector(".flamme > div").style.width = `${Math.round(flamme(e) * 100)}%`;
+    majFlamme(d.querySelector(".flamme-ico"), flamme(e));
     d.querySelector(".flamme").title = e.palier >= PALIERS.length ? "Tous les paliers franchis" : `Palier ${e.palier + 1} : ${PALIERS[e.palier]} bonnes réponses par téléphone`;
     const etats = [];
     if (e.tunnelFin > t) etats.push("🚇");
@@ -718,8 +740,111 @@ function majPistes() {
   }
 }
 
+// ---------------------------------------------------------------- 9 bis. Trains : wagons, coucou, malus encaissés
+function wagonEl(passager = false) {
+  const w = document.createElement("span");
+  w.className = "wagon";
+  w.innerHTML = '<i class="fenetre"></i><i class="fenetre"></i>';
+  if (passager) w.firstChild.innerHTML = '<b class="passager"><u></u></b>';
+  return w;
+}
+/** Train : n wagons (un par téléphone) puis la locomotive, en tête à droite. */
+function convoiEl(couleur, n) {
+  const c = document.createElement("div");
+  c.className = "convoi";
+  c.style.setProperty("--c", couleur);
+  for (let k = 0; k < n; k++) c.append(wagonEl());
+  const l = document.createElement("span");
+  l.className = "loco";
+  l.innerHTML = '<i class="cabine"></i>';
+  c.append(l);
+  return c;
+}
+
+/** Accueil : un wagon par téléphone connecté ; le passager fait coucou à son arrivée. */
+function majQuai(c, e, m) {
+  const quai = c.querySelector(".quai");
+  let conv = quai.querySelector(".convoi");
+  if (!conv) { conv = convoiEl(e.couleur, 0); quai.append(conv); }
+  const ids = new Set(m.map((j) => j.id));
+  conv.querySelectorAll(".wagon").forEach((w) => { if (!ids.has(w.dataset.id)) w.remove(); });
+  for (const J of m) {
+    if ([...conv.querySelectorAll(".wagon")].some((w) => w.dataset.id === J.id)) continue;
+    const w = wagonEl(true);
+    w.dataset.id = J.id;
+    w.classList.add("arrivee", "coucou");
+    conv.prepend(w);
+    const b = document.createElement("span");
+    b.className = "bulle";
+    b.textContent = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
+    w.append(b);
+    setTimeout(() => { b.remove(); w.classList.remove("coucou", "arrivee"); }, 4000);
+    son("juste");
+  }
+  const n = conv.querySelectorAll(".wagon").length;
+  quai.style.fontSize = `${Math.max(7, Math.min(24, 250 / (n * 2.9 + 3.5))).toFixed(1)}px`;
+}
+
+function piste(i) { return document.querySelector(`.piste[data-equipe="${i}"]`); }
+function wagonDe(V) {
+  const ws = piste(V.equipe)?.querySelectorAll(".wagon");
+  return ws && ws.length ? ws[(V.wagon ?? V.num ?? 0) % ws.length] : null;
+}
+function animer(el, classe) {
+  if (!el) return;
+  el.classList.remove(classe);
+  void el.offsetWidth;
+  el.classList.add(classe);
+  setTimeout(() => el.classList.remove(classe), 1300);
+}
+function etiquetteFx(i, el, texte, vert, equipe) {
+  const voie = piste(i)?.querySelector(".voie");
+  if (!voie || !el) return;
+  const a = voie.getBoundingClientRect(), b = el.getBoundingClientRect();
+  const s = document.createElement("span");
+  s.className = "etiquette-fx" + (vert ? " vert" : "") + (equipe ? " equipe" : "");
+  s.textContent = texte;
+  s.style.left = `${b.left + b.width / 2 - a.left}px`;
+  voie.append(s);
+  setTimeout(() => s.remove(), 1900);
+}
+/** Malus individuel : seul le wagon du téléphone visé encaisse (au moment où il frappe, après l'avertissement). */
+function chocWagon(V, code, esquive) {
+  setTimeout(() => {
+    const w = wagonDe(V);
+    animer(w, esquive ? "evite" : "choc");
+    etiquetteFx(V.equipe, w, esquive ? "TUNNEL : ÉVITÉ" : CARTES[code].nom.toUpperCase(), esquive, false);
+  }, esquive ? 0 : AVERTISSEMENT_MS);
+}
+/** Malus d'équipe : tout le train encaisse. */
+function chocTrain(C, code, esquive) {
+  setTimeout(() => {
+    const conv = piste(C.i)?.querySelector(".convoi");
+    animer(conv, esquive ? "evite" : "choc-train");
+    etiquetteFx(C.i, conv, (esquive ? "TUNNEL LONG : ÉVITÉ " : "") + (CARTES[code].sigle || CARTES[code].nom).toUpperCase(), esquive, true);
+  }, esquive ? 0 : AVERTISSEMENT_MS);
+}
+/** États durables : tunnel long (tout le train), tunnel court et arrêt absolu (un wagon), TGV. */
+function majConvoi(e, d, t) {
+  const conv = d.querySelector(".convoi");
+  if (!conv) return;
+  conv.classList.toggle("tunnel-long", e.tunnelFin > t);
+  conv.classList.toggle("tgv", e.tgvFin > t);
+  const ws = conv.querySelectorAll(".wagon");
+  const court = new Set(), arret = new Set();
+  for (const J of Object.values(S.joueurs)) {
+    if (J.equipe !== e.i || !ws.length) continue;
+    const k = (J.wagon ?? J.num ?? 0) % ws.length;
+    if (J.protegeFin > t) court.add(k);
+    if (J.cf) arret.add(k);
+  }
+  ws.forEach((w, k) => { w.classList.toggle("tunnel-court", court.has(k)); w.classList.toggle("arret", arret.has(k)); });
+}
+
 // ---------------------------------------------------------------- 10. Chrono, pause, fin
 setInterval(() => {
+  // Compte à rebours en transparence sur les 15 dernières secondes de chaque manche.
+  if (majCompte($("compte"), S.statut === "en_cours" ? S.finPrevue - maintenant() : 0) && Number($("compte").dataset.n) <= 5) son("tic");
   if (S.statut === "en_cours") {
     const reste = S.finPrevue - maintenant();
     const derniere = S.manche >= S.nbManches;

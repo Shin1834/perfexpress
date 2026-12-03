@@ -95,7 +95,7 @@ export function son(type) {
   if (!ctxAudio) return;
   const notes = {
     juste: [660, 880], faux: [220, 165], palier: [523, 659, 784, 1047], depart: [392, 523],
-    malus: [180, 140, 110], carte: [784, 988], bonus: [523, 784], monte: [523, 659, 784], descend: [392, 330]
+    malus: [180, 140, 110], tic: [880], carte: [784, 988], bonus: [523, 784], monte: [523, 659, 784], descend: [392, 330]
   }[type] || [440];
   const t0 = ctxAudio.currentTime;
   notes.forEach((f, i) => {
@@ -106,4 +106,52 @@ export function son(type) {
     o.connect(g).connect(ctxAudio.destination);
     o.start(t0 + i * 0.1); o.stop(t0 + i * 0.1 + 0.1);
   });
+}
+
+/** Traits de vitesse façon arcade, dans la page (par défaut) ou dans un conteneur positionné. */
+export function traitsVitesse(couleur = "#ffffff", conteneur = null) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const z = document.createElement("div");
+  z.className = "vitesse";
+  if (conteneur) z.style.position = "absolute";
+  for (let k = 0; k < 18; k++) {
+    const i = document.createElement("i");
+    i.style.top = `${Math.random() * 100}%`;
+    i.style.width = `${20 + Math.random() * 45}vw`;
+    i.style.animationDelay = `${(Math.random() * 0.5).toFixed(2)}s`;
+    i.style.animationDuration = `${(0.35 + Math.random() * 0.35).toFixed(2)}s`;
+    i.style.background = `linear-gradient(90deg, ${couleur}, transparent)`;
+    z.append(i);
+  }
+  (conteneur || document.body).append(z);
+  setTimeout(() => z.remove(), 1500);
+}
+
+/** Flamme d'équipe (dessin original) ; remplir avec majFlamme(). */
+const FLAMME = "M12 1C14 6 18 8 18 13C19 11 20 10 21 8C23 13 23 17 22 21A10 8.5 0 0 1 2 21C1 17 2 13 4 10C5 12 6 13 7 14C7 9 10 5 12 1Z";
+export function flammeHTML() {
+  return `<svg viewBox="0 0 24 30" class="fl-fond"><path d="${FLAMME}"/></svg><svg viewBox="0 0 24 30" class="fl-feu"><path d="${FLAMME}"/></svg>`;
+}
+export function majFlamme(el, part) {
+  const f = Math.max(0, Math.min(1, part || 0));
+  const avant = Number(el.dataset.part || 0);
+  el.querySelector(".fl-feu").style.clipPath = `inset(${((1 - f) * 100).toFixed(1)}% 0 0 0)`;
+  el.classList.toggle("pleine", f >= 1);
+  if (f > avant) { el.classList.remove("attise"); void el.offsetWidth; el.classList.add("attise"); }
+  el.dataset.part = String(f);
+}
+
+/** Affiche le compte à rebours des 15 dernières secondes (reste en ms ; rien si hors plage). */
+export const COMPTE_MS = 15000;
+export function majCompte(el, reste) {
+  const n = Math.ceil(reste / 1000);
+  if (!(reste > 0 && reste <= COMPTE_MS)) { el.classList.add("cache"); el.dataset.n = ""; return false; }
+  el.classList.remove("cache");
+  el.classList.toggle("fin", n <= 5);
+  if (el.dataset.n === String(n)) return false;
+  el.dataset.n = String(n);
+  const s = document.createElement("span");
+  s.textContent = n;
+  el.replaceChildren(s);
+  return true; // nouvelle seconde
 }

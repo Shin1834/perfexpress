@@ -34,12 +34,54 @@
   /* Course */
   .piste { display: grid; grid-template-columns: 200px 1fr 110px; gap: 14px; align-items: center; margin-bottom: 14px; }
   .piste .nom { font-weight: 700; font-size: 1.1rem; }
-  .voie { position: relative; height: 56px; background: var(--carte); border-radius: 10px; overflow: hidden; }
-  .rail { position: absolute; left: 16px; right: 40px; top: 36px; height: 4px; background: repeating-linear-gradient(90deg, #6b7280 0 10px, transparent 10px 16px); }
-  .gare { position: absolute; top: 31px; width: 6px; height: 14px; background: #3a4458; border-radius: 2px; transform: translateX(-3px); }
+  .voie { position: relative; height: 66px; background: var(--carte); border-radius: 10px; overflow: hidden; }
+  .rail { position: absolute; left: 16px; right: 40px; top: 46px; height: 4px; background: repeating-linear-gradient(90deg, #6b7280 0 10px, transparent 10px 16px); }
+  .gare { position: absolute; top: 41px; width: 6px; height: 14px; background: #3a4458; border-radius: 2px; transform: translateX(-3px); }
   .gare.passee { background: var(--doux); }
-  .terminus { position: absolute; right: 8px; top: 18px; font-size: 1.4rem; }
-  .train { position: absolute; top: 6px; font-size: 2rem; transform: translateX(-50%) scaleX(-1); transition: left .8s ease-out; }
+  .terminus { position: absolute; right: 8px; top: 28px; font-size: 1.4rem; }
+  .train { position: absolute; bottom: 22px; font-size: 14px; line-height: 0; transition: left .8s ease-out, transform .8s ease-out; }
+  /* Trains (dessin original en CSS) : wagons = téléphones, locomotive en tête à droite */
+  .convoi { display: inline-flex; align-items: flex-end; gap: .25em; position: relative; }
+  .wagon, .loco { position: relative; height: 1.7em; border-radius: .3em; background: var(--c); box-shadow: inset 0 -.25em 0 #0004; flex: none; }
+  .wagon { width: 2.6em; display: flex; justify-content: space-evenly; align-items: center; }
+  .loco { width: 3.2em; height: 2.1em; border-radius: .3em .9em .3em .3em; }
+  .loco::before { content: ""; position: absolute; left: .4em; top: -.6em; width: .5em; height: .6em; background: #3a4458; border-radius: .1em; }
+  .loco .cabine { position: absolute; right: .35em; top: .3em; width: .8em; height: .6em; background: #fff3b8; border-radius: .15em; }
+  .wagon::after, .loco::after { content: ""; position: absolute; bottom: -.35em; left: .35em; width: .55em; height: .55em; border-radius: 50%; background: #1a1d24; box-shadow: 1.35em 0 0 #1a1d24; }
+  .loco::after { box-shadow: 1.9em 0 0 #1a1d24; }
+  .fenetre { position: relative; width: .75em; height: .65em; background: #fff3b8; border-radius: .12em; }
+  .passager { position: absolute; left: 50%; bottom: 0; width: .5em; height: .75em; margin-left: -.25em; border-radius: .25em .25em 0 0; background: #4a3b30; }
+  .passager::before { content: ""; position: absolute; left: .02em; top: -.38em; width: .46em; height: .46em; border-radius: 50%; background: #4a3b30; }
+  .passager u { position: absolute; left: .42em; bottom: .3em; width: .14em; height: .75em; background: #4a3b30; border-radius: .07em; transform-origin: 50% 100%; transform: rotate(25deg); }
+  .coucou .passager u { animation: salut .3s ease-in-out 10 alternate; }
+  @keyframes salut { from { transform: rotate(5deg); } to { transform: rotate(60deg); } }
+  .wagon.arrivee { animation: arrivee-w .6s ease-out; }
+  @keyframes arrivee-w { from { transform: translateX(-2em); opacity: 0; } }
+  .bulle { position: absolute; bottom: calc(100% + 1em); left: 50%; transform: translateX(-50%); background: #fff; color: #10131a; font-size: 13px; font-weight: 700;
+    padding: 3px 8px; border-radius: 8px; white-space: nowrap; z-index: 2; animation: bulle 4s ease-out forwards; }
+  @keyframes bulle { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  .quai { margin: 10px auto 0; min-height: 64px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 3px solid #6b7280; padding: 34px 4px 5px; }
+  /* Malus encaissé : un wagon (malus individuel) ou tout le train (malus d'équipe) */
+  .wagon.choc { animation: choc .6s ease-in-out 2; }
+  @keyframes choc { 50% { background: var(--ko); transform: translateY(-.4em) rotate(-5deg); box-shadow: 0 0 .9em var(--ko); } }
+  .convoi.choc-train { animation: secousse .4s ease-in-out 3; filter: drop-shadow(0 0 .5em var(--ko)); }
+  .convoi.choc-train .wagon, .convoi.choc-train .loco { background: var(--ko); }
+  @keyframes secousse { 25% { transform: translate(-.3em, -.2em) rotate(-2deg); } 75% { transform: translate(.3em, 0) rotate(2deg); } }
+  .evite { animation: evite .6s ease-in-out 2; }
+  @keyframes evite { 50% { filter: drop-shadow(0 0 .7em var(--ok)); } }
+  .convoi.tunnel-long::before, .wagon.tunnel-court::before { content: ""; position: absolute; inset: -.7em -.5em -.1em; border: .3em solid #9aa4b8; border-bottom: 0;
+    border-radius: 1.2em 1.2em 0 0; background: #0007; z-index: 1; pointer-events: none; }
+  .convoi.tgv::after { content: ""; position: absolute; right: 100%; top: 15%; width: 5em; height: 70%; background: repeating-linear-gradient(180deg, #fffa 0 2px, transparent 2px 6px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
+  .wagon.arret { outline: .18em solid var(--ko); }
+  .etiquette-fx { position: absolute; bottom: 46px; transform: translateX(-50%); font-family: var(--police-titre); font-size: .6rem; color: var(--ko); white-space: nowrap;
+    animation: monte-fx 1.8s ease-out forwards; z-index: 2; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .etiquette-fx.vert { color: var(--ok); }
+  .etiquette-fx.equipe { font-size: .75rem; }
+  @keyframes monte-fx { from { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -14px); } }
+  @media (prefers-reduced-motion: reduce) { .choc, .choc-train, .evite, .coucou .passager u, .arrivee, .etiquette-fx { animation: none !important; } }
+  .ligne-flamme { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .ligne-flamme .flamme { flex: 1; margin-top: 0; }
   .flamme { height: 6px; background: #2a3142; border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .flamme > div { height: 100%; background: linear-gradient(90deg, #ff8a3d, #e5484d); transition: width .5s; }
   .score { text-align: right; font-family: var(--police-titre); font-size: .9rem; }
@@ -124,6 +166,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<div id="compte" class="compte cache"></div>
 <script type="module" src="ecran.js"></script>
 </body>
 </html>
