@@ -11,6 +11,12 @@
         "rtt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
         "$autre": { ".validate": false }
       }
+    },
+    "parties": {
+      "$p": {
+        ".read": "$p.length >= 8",
+        ".write": "$p.length >= 8 && $p.length <= 20"
+      }
     }
   }
 }

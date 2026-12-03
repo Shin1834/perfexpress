@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#10131a">
+<title>PERFexpress – Télécommande</title>
+<link rel="stylesheet" href="../css/commun.css">
+<style>
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1rem; }
+  #etat { font-size: 1.3rem; font-weight: 700; margin: 8px 0; }
+  #chrono { font-size: 2.2rem; font-weight: 800; color: var(--accent); }
+  .boutons { display: grid; gap: 10px; margin: 16px 0; }
+  .boutons button { font-size: 1.15rem; padding: 18px; }
+  #equipes { list-style: none; padding: 0; margin: 0; }
+  #equipes li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2a3142; }
+  #msg { color: var(--ko); }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="titre">PERF<b>express</b> · télécommande</h1>
+  <div class="carte">
+    <div id="etat">Connexion…</div>
+    <div id="chrono"></div>
+  </div>
+  <div class="boutons">
+    <button id="b-demarrer">▶ Démarrer</button>
+    <button id="b-pause" class="second">⏸ Pause</button>
+    <button id="b-reprendre" class="second">⏵ Reprendre</button>
+    <button id="b-terminer" class="danger">■ Terminer maintenant</button>
+  </div>
+  <p id="msg"></p>
+  <div class="carte">
+    <h2 style="font-size:1rem;margin-top:0">Équipes</h2>
+    <ul id="equipes"></ul>
+  </div>
+</main>
+<script type="module">
+import { fb, r } from "../js/firebase.js";
+import { mmss } from "../js/commun.js";
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const P = (q.get("p") || "").replace(/[^a-z0-9]/gi, "");
+const K = q.get("k") || "";
+let meta = {}, equipes = {}, joueurs = {};
+
+const LIBELLES = { accueil: "Accueil des joueurs", en_cours: "Partie en cours", pause: "En pause", fini: "Partie terminée" };
+
+function envoyer(a) {
+  if (a === "terminer" && !confirm("Terminer la partie maintenant ?")) return;
+  fb.push(r(`parties/${P}/cmd`), { k: K, a, t: Date.now() }).catch((e) => { $("msg").textContent = "Commande refusée : " + e.message; });
+}
+$("b-demarrer").onclick = () => envoyer("demarrer");
+$("b-pause").onclick = () => envoyer("pause");
+$("b-reprendre").onclick = () => envoyer("reprendre");
+$("b-terminer").onclick = () => envoyer("terminer");
+
+function maj() {
+  const s = meta.statut;
+  $("etat").textContent = LIBELLES[s] || "Partie introuvable";
+  $("b-demarrer").disabled = s !== "accueil";
+  $("b-pause").disabled = s !== "en_cours";
+  $("b-reprendre").disabled = s !== "pause";
+  $("b-terminer").disabled = !(s === "en_cours" || s === "pause");
+  const ul = $("equipes");
+  ul.replaceChildren(...Object.entries(equipes).map(([i, e]) => {
+    const li = document.createElement("li");
+    const n = Object.values(joueurs).filter((j) => Number(j.equipe) === Number(i) && j.enLigne).length;
+    const g = document.createElement("span"); g.textContent = `${e.forme} ${e.nom}`; g.style.color = e.couleur;
+    const d = document.createElement("span"); d.className = "doux";
+    d.textContent = `${n} tél.` + (s && s !== "accueil" && e.actif ? ` · ${(e.points || 0).toFixed(1)} pts` : "");
+    li.append(g, d);
+    return li;
+  }));
+}
+
+if (!P || !K) { $("etat").textContent = "Lien incomplet : scannez le QR code de la télécommande sur le grand écran."; }
+else {
+  fb.onValue(r(`parties/${P}/meta`), (s) => { meta = s.val() || {}; maj(); });
+  fb.onValue(r(`parties/${P}/equipes`), (s) => { equipes = s.val() || {}; maj(); });
+  fb.onValue(r(`parties/${P}/joueurs`), (s) => { joueurs = s.val() || {}; maj(); });
+  setInterval(() => {
+    $("chrono").textContent = meta.statut === "en_cours" ? mmss(meta.finPrevue - Date.now())
+      : meta.statut === "pause" ? mmss(meta.restantMs) : "";
+  }, 500);
+}
+</script>
+</body>
+</html>

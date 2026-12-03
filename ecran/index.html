@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PERFexpress – Grand écran</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="../css/commun.css">
+<style>
+  body { min-height: 100vh; }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  header h1 { font-size: 1.6rem; margin: 0; }
+  #chrono { font-family: var(--police-titre); font-size: 2rem; color: var(--accent); }
+  #chrono.urgent { color: var(--ko); }
+
+  /* Configuration */
+  #config { max-width: 720px; }
+  #config .ligne { display: grid; grid-template-columns: 1fr 160px; gap: 10px; align-items: center; margin: 10px 0; }
+  #resume-banque { margin: 10px 0; white-space: pre-line; }
+  #erreur { color: var(--ko); margin-top: 8px; }
+
+  /* Accueil */
+  #grille-equipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .equipe-accueil { border-top: 8px solid; text-align: center; }
+  .equipe-accueil .qr { background: #fff; padding: 10px; border-radius: 8px; display: inline-block; margin: 10px 0; }
+  .equipe-accueil .url { font-size: .75rem; word-break: break-all; }
+  .equipe-accueil ul { list-style: none; padding: 0; margin: 8px 0 0; text-align: left; font-size: .9rem; max-height: 140px; overflow: auto; }
+  .nb-connectes { font-size: 1.4rem; font-weight: 700; }
+  #barre-accueil { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-top: 16px; flex-wrap: wrap; }
+  #qr-telecommande { background: #fff; padding: 6px; border-radius: 6px; display: inline-block; vertical-align: middle; }
+
+  /* Course */
+  .piste { display: grid; grid-template-columns: 200px 1fr 110px; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .piste .nom { font-weight: 700; font-size: 1.1rem; }
+  .voie { position: relative; height: 56px; background: var(--carte); border-radius: 10px; overflow: hidden; }
+  .rail { position: absolute; left: 16px; right: 40px; top: 36px; height: 4px; background: repeating-linear-gradient(90deg, #6b7280 0 10px, transparent 10px 16px); }
+  .gare { position: absolute; top: 31px; width: 6px; height: 14px; background: #3a4458; border-radius: 2px; transform: translateX(-3px); }
+  .gare.passee { background: var(--doux); }
+  .terminus { position: absolute; right: 8px; top: 18px; font-size: 1.4rem; }
+  .train { position: absolute; top: 6px; font-size: 2rem; transform: translateX(-50%) scaleX(-1); transition: left .8s ease-out; }
+  .flamme { height: 6px; background: #2a3142; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .flamme > div { height: 100%; background: linear-gradient(90deg, #ff8a3d, #e5484d); transition: width .5s; }
+  .score { text-align: right; font-family: var(--police-titre); font-size: .9rem; }
+  .bandeau { text-align: center; font-family: var(--police-titre); color: var(--ko); margin: 10px 0; }
+
+  /* Fin */
+  #podium ol { font-size: 1.3rem; }
+  #debrief li { margin-bottom: 12px; }
+  #debrief .bonne { color: var(--ok); font-weight: 700; }
+  .deux-colonnes { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; }
+  @media (max-width: 900px) { .deux-colonnes, .piste { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 class="titre">PERF<b>express</b></h1>
+    <div id="chrono"></div>
+  </header>
+
+  <!-- 1. Configuration -->
+  <section id="config" class="carte">
+    <h2>Préparer la partie</h2>
+    <div class="ligne"><label for="fichier">Banque de questions (fichier Excel)</label><input type="file" id="fichier" accept=".xlsx,.xls"></div>
+    <div id="resume-banque" class="doux petit">Aucun fichier chargé. Les questions restent sur cet ordinateur : seule la question en cours est envoyée à chaque téléphone.</div>
+    <div class="ligne"><label for="inclure-tri">Prototype : inclure aussi les questions « à trier »</label><input type="checkbox" id="inclure-tri" checked></div>
+    <div class="ligne"><label for="nb-equipes">Nombre d'équipes</label><select id="nb-equipes"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
+    <div class="ligne"><label for="duree">Durée du jeu (minutes)</label><input type="number" id="duree" min="1" max="60" value="15"></div>
+    <div class="ligne"><label for="seuil-max">Bonnes réponses pour retirer une question (max.)</label><input type="number" id="seuil-max" min="1" max="6" value="4"></div>
+    <button id="creer" disabled>Créer la partie</button>
+    <div id="erreur"></div>
+  </section>
+
+  <!-- 2. Accueil -->
+  <section id="accueil" class="cache">
+    <p class="doux">Chaque table scanne son QR code. Un téléphone par binôme (ou par joueur seul).</p>
+    <div id="grille-equipes"></div>
+    <div id="barre-accueil" class="carte">
+      <div><span id="qr-telecommande"></span> <span class="petit doux">Télécommande de l'animateur : scannez ce code avec votre téléphone.</span></div>
+      <div><span id="total-connectes" class="doux"></span> <button id="demarrer">Démarrer</button></div>
+    </div>
+  </section>
+
+  <!-- 3. Course -->
+  <section id="course" class="cache">
+    <div id="bandeau" class="bandeau"></div>
+    <div id="pistes"></div>
+    <p class="doux petit" id="aide-course"></p>
+  </section>
+
+  <!-- 4. Fin -->
+  <section id="fin" class="cache">
+    <div class="deux-colonnes">
+      <div id="podium" class="carte"><h2>Classement</h2><ol></ol></div>
+      <div id="debrief" class="carte"><h2>À retenir : les questions les plus ratées</h2><ol></ol></div>
+    </div>
+    <p style="margin-top:16px"><button id="effacer" class="second">Effacer les données de la partie</button> <span class="petit doux" id="info-effacer"></span></p>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module" src="ecran.js"></script>
+</body>
+</html>
