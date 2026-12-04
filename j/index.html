@@ -67,6 +67,24 @@
   body.serre2 #q-texte { font-size: .95rem; margin: 2px 0 8px; }
   body.serre2 #q-props button { padding: 9px 12px; font-size: .9rem; }
   body.serre2 .bandeau-fx .nom-fx { font-size: .62rem; }
+  /* Correction et choix de carte trop hauts : on rogne le haut, jamais de défilement.
+     1er cran : barre, en-tête, signal et propositions non concernées masqués (restent la bonne et celle choisie). */
+  body.retour-serre main { padding-top: 6px; padding-bottom: 8px; }
+  body.retour-serre #entete, body.retour-serre #barre, body.retour-serre #q-entete,
+  body.retour-serre #q-props button:not(.bonne):not(.fausse) { display: none; }
+  body.retour-serre #q-texte { font-size: 1rem; margin: 2px 0 8px; }
+  body.retour-serre #q-props { gap: 6px; }
+  body.retour-serre #q-props button { padding: 9px 12px; font-size: .92rem; }
+  body.retour-serre #retour-titre { font-size: 1.1rem; margin: 8px 0 4px; }
+  body.retour-serre .bandeau-fx, body.retour-serre #aide { padding: 5px 8px; margin-bottom: 5px; }
+  /* 2e cran : textes resserrés, question et explication limitées à 3 lignes, cartes plus compactes. */
+  body.retour-serre2 #q-texte, body.retour-serre2 #retour-explication { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  body.retour-serre2 #q-texte { font-size: .9rem; }
+  body.retour-serre2 #retour-explication { font-size: .85rem; margin: 4px 0; }
+  body.retour-serre2 .bandeau-fx .detail { display: none; }
+  body.retour-serre2 .cartes { gap: 6px; margin-top: 6px; }
+  body.retour-serre2 .cartes button { padding: 8px 10px; }
+  body.retour-serre2 .cartes .txt-carte { font-size: .8rem; }
   .jauge { height: 5px; background: #ffffff22; border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .jauge > div { height: 100%; background: currentColor; width: 100%; }
   #aide { border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2b2410; border: 2px dashed var(--jaune); font-size: .9rem; }
@@ -152,7 +170,7 @@
     <span class="titre">PERF<b>express</b></span>
     <span id="badge" class="pastille-equipe"></span>
   </div>
-  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Flamme d'équipe : téléphones ayant atteint le palier"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
+  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Flamme d'équipe : avancée de toute l'équipe vers le palier (pleine quand chaque téléphone l'a atteint)"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
   <div id="aide" class="cache"></div>
   <div id="fx-equipe" class="bandeau-fx cache"></div>
   <div id="fx-perso" class="bandeau-fx cache"></div>
@@ -217,7 +235,7 @@
     <p id="fin-raison" class="doux"></p>
     <div id="fin-podium"></div>
     <p id="fin-rang" style="font-size:1.2rem;font-weight:700"></p>
-    <p>Votre téléphone : <b id="fin-score">0</b> bonne(s) réponse(s).</p>
+    <p>Votre téléphone : <b id="fin-score">0</b> bonne(s) réponse(s)<span id="fin-manche"></span>.</p>
     <p class="doux">Regardez le grand écran pour le débriefing.</p>
   </section>
 </main>
@@ -234,7 +252,7 @@
   <div class="jauge" style="color:var(--accent)"><div id="jauge-vote"></div></div>
   <p class="doux petit" id="vote-msg"></p>
 </div></div>
-<div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><p class="doux">Regardez le grand écran : on revoit les questions les plus ratées. La manche suivante démarre bientôt.</p></div></div>
+<div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><p class="doux">Regardez le grand écran : on revoit les questions les plus difficiles. La manche suivante est un nouveau match : tous les compteurs repartent de zéro.</p></div></div>
 <div id="voile-pause" class="voile cache"><div><p class="titre">PAUSE</p><p class="doux">La partie reprend dans un instant.</p></div></div>
 <div id="voile-connexion" class="voile cache"><div><p class="titre">Connexion…</p><p class="doux">Le jeu reprend tout seul dès le retour du réseau.</p></div></div>
 

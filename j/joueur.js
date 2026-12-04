@@ -146,7 +146,9 @@ function rejoindre(id) {
   fb.onValue(r(`parties/${P}/meta`), (s) => {
     meta = s.val() || {};
     majPalier();
+    const ancien = statut;
     statut = meta.statut || "accueil";
+    if ((statut === "intermanche" || statut === "fini") && statut !== ancien) arreterEffets();
     $("voile-pause").classList.toggle("cache", statut !== "pause");
     majIntermanche();
     if (statut === "fini") afficherFin();
@@ -180,7 +182,7 @@ function afficherQuestion(q) {
   affichee = q;
   enReserve = null;
   jetonProps++;
-  document.body.classList.remove("serre", "serre2"); // nouvelle question : mise en page normale, réajustée si besoin
+  document.body.classList.remove("serre", "serre2", "retour-serre", "retour-serre2"); // nouvelle question : mise en page normale, réajustée si besoin
   if (q.attente) { montrer("e-plus"); return; }
   montrer("e-question");
   $("e-retour").classList.add("cache");
@@ -449,9 +451,10 @@ function ecouterEffets(id) {
         if (CARTES[efx.code].cible === "soi") vitesse(efx.code === "E2" ? "#ffffff" : "#2fbf71");
       }
     }
-    // Flamme d'équipe : téléphones ayant atteint le palier en cours
+    // Flamme d'équipe : avancée de l'équipe vers le palier en cours
     majFlamme($("flamme-ico"), v.flamme);
-    $("flamme-txt").textContent = (v.palier || 0) >= paliers().length ? "tous paliers" : `${v.flammeN || 0}/${v.flammeT || 0}`;
+    // Avec un seul téléphone, le compteur « Palier » de la barre suffit (la flamme se remplit à chaque bonne réponse).
+    $("flamme-txt").textContent = (v.palier || 0) >= paliers().length ? "tous paliers" : (v.flammeT || 0) > 1 ? `${v.flammeN || 0}/${v.flammeT} tél.` : "";
     // Vote de palier
     if (v.vote && v.vote.n !== voteVu) { voteVu = v.vote.n; ouvrirVote(v.vote); }
     if (!v.vote) $("voile-vote").classList.add("cache");
@@ -624,11 +627,17 @@ function tic() {
 function ajusterEcran() {
   const fx = ["fx-equipe", "fx-perso", "fx-bonus", "aide"].some((id) => !$(id).classList.contains("cache"));
   document.body.classList.toggle("fx-actif", fx);
-  const enQuestion = !$("e-question").classList.contains("cache") && $("e-retour").classList.contains("cache");
-  if (!enQuestion) return;
+  if ($("e-question").classList.contains("cache")) return;
   const deborde = document.documentElement.scrollHeight > window.innerHeight + 2;
-  if (deborde && !document.body.classList.contains("serre")) document.body.classList.add("serre");
-  else if (deborde) document.body.classList.add("serre2");
+  if (!deborde) return;
+  const cl = document.body.classList;
+  if ($("e-retour").classList.contains("cache")) {
+    if (!cl.contains("serre")) cl.add("serre"); else cl.add("serre2");
+    return;
+  }
+  // Correction et choix de carte : on rogne d'abord le haut (barre, signal, mauvaises propositions),
+  // puis on resserre les textes ; la bonne réponse, l'explication et les cartes restent visibles.
+  if (!cl.contains("retour-serre")) cl.add("retour-serre"); else cl.add("retour-serre2");
 }
 
 /**
@@ -697,6 +706,31 @@ function phare() {
 requestAnimationFrame(phare);
 
 // ---------------------------------------------------------------- Manches et fin
+/**
+ * Fin de manche (ou de partie) : bonus, malus, effets d'équipe, carte ou vote en cours sont interrompus,
+ * pour un écran complet. La question de la manche suivante arrive au départ.
+ */
+function arreterEffets() {
+  effets.clear();
+  bonus = null;
+  ralentir = false;
+  jetonProps++;
+  if (choix) { choix.fait = true; choix = null; }
+  attendRetour = false;
+  retourVisible = false;
+  enReserve = null;
+  $("nuages").replaceChildren();
+  $("nuit").classList.add("cache");
+  document.querySelectorAll(".splash-equipe, .voile.sortie").forEach((x) => x.remove());
+  document.body.classList.remove("miroir", "serre", "serre2", "retour-serre", "retour-serre2", "fx-actif");
+  ["voile-effet", "voile-vote", "fx-perso", "fx-equipe", "fx-bonus", "aide", "e-retour", "choix-cartes"].forEach((id) => $(id).classList.add("cache"));
+  $("q-texte").textContent = "Fin de la manche.";
+  $("q-props").replaceChildren();
+  $("q-signal").replaceChildren();
+  $("q-signal-msg").textContent = "";
+  $("annonce").classList.remove("montre");
+}
+
 function majIntermanche() {
   const im = statut === "intermanche";
   $("voile-intermanche").classList.toggle("cache", !im);
@@ -714,8 +748,11 @@ function afficherFin() {
   $("voile-vote").classList.add("cache");
   $("fin-raison").textContent = meta.raison || "";
   $("fin-score").textContent = score;
+  // Manches indépendantes : le classement final est celui de la dernière manche jouée.
+  const parManche = (meta.nbManches || 1) > 1;
+  $("fin-manche").textContent = parManche ? ` dans la manche ${meta.manche}` : "";
   const cl = meta.classement || [];
   const rang = cl.findIndex((c) => c.e === E);
-  $("fin-rang").textContent = rang >= 0 ? `Votre équipe termine ${rangTexte(rang + 1)} sur ${cl.length} avec ${cl[rang].points.toFixed(1)} points.` : "";
+  $("fin-rang").textContent = rang >= 0 ? `${parManche ? `Manche ${meta.manche} : votre` : "Votre"} équipe termine ${rangTexte(rang + 1)} sur ${cl.length} avec ${cl[rang].points.toFixed(1)} points.` : "";
   $("fin-podium").replaceChildren(cl.length ? podiumEl(cl, E) : "");
 }

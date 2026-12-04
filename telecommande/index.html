@@ -89,8 +89,12 @@ function suivre() {
   fb.onValue(r(`parties/${P}/meta`), (s) => { meta = s.val() || {}; maj(); });
   fb.onValue(r(`parties/${P}/equipes`), (s) => { equipes = s.val() || {}; maj(); });
   fb.onValue(r(`parties/${P}/joueurs`), (s) => { joueurs = s.val() || {}; maj(); });
+  // Fin de manche lue en heure du serveur Firebase : l'horloge du téléphone peut différer de celle du PC.
+  let decalage = 0;
+  fb.onValue(r(".info/serverTimeOffset"), (s) => { decalage = s.val() || 0; });
   setInterval(() => {
-    $("chrono").textContent = meta.statut === "en_cours" ? mmss(meta.finPrevue - Date.now())
+    const fin = meta.finServeur ? meta.finServeur - decalage : meta.finPrevue;
+    $("chrono").textContent = meta.statut === "en_cours" ? mmss(fin - Date.now())
       : meta.statut === "pause" ? mmss(meta.restantMs) : "";
   }, 500);
 }

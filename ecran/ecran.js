@@ -30,7 +30,7 @@ const S = {
   banque: [], parId: {},
   nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4, paliers: PALIERS.slice(), palManuel: false,
   equipes: [], joueurs: {}, prochainNum: 101,
-  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
+  stats: {}, resultats: [], finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
 
 // Tests en local uniquement : état consultable depuis la console.
@@ -168,7 +168,7 @@ async function creerPartie() {
   S.p = idAleatoire(10);
   S.cle = cleAnimateur();
   S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({
-    i, ...e, actif: false, restantes: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
+    i, ...e, actif: false, restantes: new Set(), acquises: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
     tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1
   }));
   const equipes = {};
@@ -393,7 +393,9 @@ function finDeManche() {
   if (S.manche >= S.nbManches) { terminer("Coup de sifflet final : temps écoulé"); return; }
   S.statut = "intermanche";
   S.restantMs = 0;
+  arreterEffets();
   const cl = classement();
+  S.resultats.push({ manche: S.manche, cl });
   const ratees = plusRatees(3);
   ecrireMeta({ classement: cl, ratees });
   son("palier");
@@ -415,20 +417,54 @@ function mancheSuivante() {
   S.manche++;
   S.statut = "en_cours";
   S.finPrevue = maintenant() + S.dureeMs;
-  // Nouvelle manche : paliers et flamme remis à zéro, mêmes chances pour tous (les gares et points restent acquis).
-  for (const [id, J] of Object.entries(S.joueurs)) { J.base = J.score; fb.set(r(`parties/${S.p}/joueurs/${id}/base`), J.base); }
+  /*
+   * Chaque manche est un match indépendant (décision du 04/12) : bonnes réponses, points, gares, paliers et flamme
+   * repartent de zéro ; seul le classement de chaque manche compte. Les questions déjà acquises par une équipe
+   * ne lui reviennent pas (E.acquises).
+   */
+  for (const [id, J] of Object.entries(S.joueurs)) {
+    J.score = 0; J.base = 0; J.versCarte = 0; J.dernier = null;
+    fb.update(r(`parties/${S.p}/joueurs/${id}`), { score: 0, base: 0 });
+  }
   for (const E of S.equipes) {
-    E.palier = 0; E.votesEnAttente = 0;
-    if (E.vote) { E.vote = null; fb.remove(r(`parties/${S.p}/equipes/${E.i}/vote`)); }
-    if (E.actif) majAide(E);
+    E.palier = 0; E.votesEnAttente = 0; E.gares = 0;
+    E.restantes = new Set(); E.ok = {}; E.extra = {};
+    if (E.actif) { alimenter(E); majAide(E); }
   }
   ecrireEquipes();
   ecrireMeta({ classement: null, ratees: null });
   $("intermanche").classList.add("cache");
   $("course").classList.remove("cache");
+  majPistes();
   son("depart");
   evenement(`Départ de la manche ${S.manche} sur ${S.nbManches} !`);
-  for (const [id, J] of Object.entries(S.joueurs)) if (J.enLigne && S.equipes[J.equipe]?.actif && !J.courant) distribuer(id);
+  // Nouvelle question pour tout le monde (aucune question de la manche précédente ne reste affichée).
+  for (const [id, J] of Object.entries(S.joueurs)) if (J.enLigne && S.equipes[J.equipe]?.actif) distribuer(id);
+}
+
+/**
+ * Fin de manche : tous les bonus, malus, effets d'équipe, votes et cartes en cours sont arrêtés
+ * (rien n'est reporté sur la manche suivante, les téléphones retrouvent un affichage complet).
+ */
+function arreterEffets() {
+  for (const J of Object.values(S.joueurs)) {
+    if (J.cf) leverArret(J);
+    Object.assign(J, { aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, protegeFin: 0,
+      fxFin: 0, fxCode: null, offre: null, courant: null, ancien: null });
+  }
+  for (const E of S.equipes) {
+    Object.assign(E, { tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, declencheur: null, aideCle: undefined });
+  }
+  const maj = { bonus: null, fx: null, choix: null, votes: null };
+  for (const E of S.equipes) { maj[`equipes/${E.i}/efx`] = null; maj[`equipes/${E.i}/vote`] = null; maj[`equipes/${E.i}/cf`] = null; maj[`equipes/${E.i}/aide`] = null; }
+  fb.update(r(`parties/${S.p}`), maj);
+  majPistes();
+}
+
+/** Minuterie d'un effet : sans suite si la manche a changé ou si la partie est finie entre-temps. */
+function plusTard(ms, f) {
+  const m = S.manche;
+  setTimeout(() => { if (S.manche === m && S.statut !== "intermanche" && S.statut !== "fini") f(); }, ms);
 }
 
 function ecrireMeta(extra = {}) {
@@ -445,18 +481,22 @@ function niveauxPermis(E) {
   return PALIERS_NIVEAU.find((p) => moyenne < p.jusqua).niveaux;
 }
 
-/** Prend la prochaine question d'un niveau qui n'est pas déjà en jeu dans l'équipe. */
-function prochaineDuNiveau(E, niv) {
+/**
+ * Prend la prochaine question d'un niveau qui n'est pas déjà en jeu dans l'équipe.
+ * Une question acquise par l'équipe (assez de bonnes réponses) ne lui revient jamais, sauf si `recycler`
+ * (toute la banque est épuisée). Une question ratée reste en jeu jusqu'à son acquisition.
+ */
+function prochaineDuNiveau(E, niv, recycler = false) {
   const liste = S.ordres[niv];
   for (let k = 0; k < liste.length; k++) {
     const id = liste[E.curseurs[niv] % liste.length];
     E.curseurs[niv]++;
-    if (!E.restantes.has(id)) return id;
+    if (!E.restantes.has(id) && (recycler || !E.acquises.has(id))) return id;
   }
   return null;
 }
 
-/** Complète le pool en jeu d'une équipe. Arrivée au bout d'un niveau, la liste recommence. */
+/** Complète le pool en jeu d'une équipe : niveaux autorisés d'abord, puis les autres. */
 function alimenter(E) {
   while (E.restantes.size < E.fenetre) {
     const permis = melanger(niveauxPermis(E));
@@ -464,6 +504,8 @@ function alimenter(E) {
     for (const niv of permis) { id = prochaineDuNiveau(E, niv); if (id) break; }
     // Niveau autorisé vide ou épuisé : on prend dans les autres niveaux.
     if (!id) for (const niv of ["F", "M", "D"]) { id = prochaineDuNiveau(E, niv); if (id) break; }
+    // Toute la banque acquise par l'équipe (cas extrême) : les questions acquises reviennent plutôt que rien.
+    if (!id) for (const niv of ["F", "M", "D"]) { id = prochaineDuNiveau(E, niv, true); if (id) break; }
     if (!id) break;
     E.restantes.add(id);
     E.ok[id] = new Set();
@@ -505,12 +547,11 @@ function resteMs() {
   return Math.max(0, S.finPrevue - maintenant());
 }
 
-/** Position du train (0 à 1) : l'équipe en tête arrive au terminus au coup de sifflet final. */
+/** Position du train (0 à 1) : chaque manche est une course ; l'équipe en tête arrive au terminus à la fin de la manche. */
 function position(E) {
   const tete = Math.max(0, ...S.equipes.map(points));
   if (!tete) return 0;
-  const total = S.dureeMs * S.nbManches;
-  const ecoule = S.statut === "fini" ? 1 : Math.min(1, ((S.manche - 1) * S.dureeMs + (S.dureeMs - resteMs())) / total);
+  const ecoule = S.statut === "fini" ? 1 : Math.min(1, (S.dureeMs - resteMs()) / S.dureeMs);
   return ecoule * (points(E) / tete);
 }
 
@@ -544,21 +585,49 @@ function distribuer(id) {
   let x = Math.random() * poids.reduce((a, b) => a + b, 0);
   let qid = dispo[dispo.length - 1];
   for (let k = 0; k < dispo.length; k++) { x -= poids[k]; if (x < 0) { qid = dispo[k]; break; } }
+  J.dernier = qid;
+  J.ancien = null;
+  envoyerQuestion(J, qid);
+}
+
+/** Écrit la question du téléphone ; Sillon prioritaire en attente : une mauvaise proposition en moins. */
+function envoyerQuestion(J, qid) {
+  const E = S.equipes[J.equipe];
   const Q = S.parId[qid];
   let fausses = Q.fausses;
-  if (J.aiguillage) { fausses = melanger(fausses).slice(0, 2); J.aiguillage = false; finBonus(id); }
+  const reduite = J.aiguillage;
+  if (reduite) { fausses = melanger(fausses).slice(0, 2); J.aiguillage = false; finBonus(J.id); }
   const props = melanger([Q.bonne, ...fausses]);
-  J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne) };
-  J.dernier = qid;
-  fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, texte: Q.question, props, nbOk: nbOk(E, qid), seuil: E.seuil });
+  J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne), reduite };
+  fb.set(r(`parties/${S.p}/q/${J.id}`), { n: J.n, texte: Q.question, props, nbOk: nbOk(E, qid), seuil: E.seuil });
+}
+
+/**
+ * Sillon prioritaire choisi : la question suivante est déjà partie vers le téléphone (envoyée avant le choix de la carte).
+ * Elle est renvoyée tout de suite avec 3 propositions. Si une réponse arrive quand même sur l'ancienne version
+ * (cas rare), elle est acceptée et le bonus reste pour la question d'après.
+ */
+function reduireCourante(J) {
+  const c = J.courant;
+  if (!c || c.reduite || c.rejeu) return;
+  J.ancien = { n: c.n, bonne: c.bonne };
+  J.n += 1;
+  envoyerQuestion(J, c.qid);
 }
 
 function nbOk(E, qid) { return (E.ok[qid]?.size || 0) + (E.extra[qid] || 0); }
 
 function surReponse(id, v) {
   const J = S.joueurs[id];
-  if (!J || !v || !J.courant || v.n !== J.courant.n || S.statut !== "en_cours") return;
-  const { qid, bonne } = J.courant;
+  if (!J || !v || !J.courant || S.statut !== "en_cours") return;
+  let { qid, bonne } = J.courant;
+  if (J.ancien && v.n === J.ancien.n) {
+    // Réponse donnée sur la version à 4 propositions juste avant l'arrivée de la version réduite.
+    bonne = J.ancien.bonne;
+    J.aiguillage = true;
+    fb.set(r(`parties/${S.p}/bonus/${id}`), { code: "B1", duree: 0, t: maintenant() });
+  } else if (v.n !== J.courant.n) return;
+  J.ancien = null;
   J.courant = null;
   const E = S.equipes[J.equipe];
   const Q = S.parId[qid];
@@ -573,7 +642,7 @@ function surReponse(id, v) {
       E.ok[qid].add(id);
       if (E.tgvFin > maintenant()) E.extra[qid]++;          // TGV : la bonne réponse compte double
       if (J.doubleVoie) { E.extra[qid] = E.seuil; J.doubleVoie = false; finBonus(id); } // Double voie
-      if (nbOk(E, qid) >= E.seuil) { E.restantes.delete(qid); E.gares++; voieLibre = true; alimenter(E); }
+      if (nbOk(E, qid) >= E.seuil) { E.restantes.delete(qid); E.acquises.add(qid); E.gares++; voieLibre = true; alimenter(E); }
     }
     liberer(E, id); // Arrêt absolu d'un coéquipier levé par cette bonne réponse
     // Une carte toutes les 3 bonnes réponses ; 2 seulement avec Correspondance (sans nouvelle Correspondance dans l'offre).
@@ -585,7 +654,7 @@ function surReponse(id, v) {
       carte = offrirCarte(J, exclu);
     }
   } else {
-    st.ko++; // l'erreur compte toujours dans le classement des questions ratées, même rattrapée
+    st.ko++; // l'erreur compte toujours dans le classement des questions difficiles, même rattrapée
     J.rates.add(qid);
     // Annonce anticipée : la même question est rejouée aussitôt, sans la proposition choisie.
     if (J.annonce && S.statut === "en_cours") {
@@ -670,6 +739,7 @@ function jouerBonus(id, code) {
   if (code === "B2") J.protegeFin = maintenant() + CARTES.B2.duree;
   fb.set(r(`parties/${S.p}/bonus/${id}`), { code, duree: CARTES[code].duree || 0, t: maintenant() });
   evenement(`${etiquette(J)} active ${CARTES[code].nom.toUpperCase()}`);
+  if (code === "B1") reduireCourante(J);
   if (code === "B6") {
     // Secours : dépanne tout de suite le coéquipier le plus gêné ; sinon reste prêt 30 s.
     const t = maintenant();
@@ -698,7 +768,7 @@ function secoursPret(V) {
   const Sv = membres(S.equipes[V.equipe]).find((x) => x !== V && x.secoursFin > t);
   if (!Sv) return;
   Sv.secoursFin = 0;
-  setTimeout(() => { if (S.statut !== "fini") depanner(V, Sv); }, AVERTISSEMENT_MS + 400);
+  plusTard(AVERTISSEMENT_MS + 400, () => depanner(V, Sv));
 }
 
 /**
@@ -739,13 +809,12 @@ function jouerMalus(J, code) {
 
 /** FU : la question en cours est perdue (pas comptée fausse) ; une autre arrive après le freinage. */
 function freinage(V) {
-  setTimeout(() => {
-    if (S.statut === "fini") return;
+  plusTard(AVERTISSEMENT_MS, () => {
     V.courant = null;
     V.n++;
     fb.set(r(`parties/${S.p}/q/${V.id}`), { n: V.n, frein: true });
-    setTimeout(() => { if (S.statut !== "fini" && !V.courant) distribuer(V.id); }, CARTES.M4.duree);
-  }, AVERTISSEMENT_MS);
+    plusTard(CARTES.M4.duree, () => { if (!V.courant) distribuer(V.id); });
+  });
 }
 
 /** Arrêt absolu : levé par la prochaine bonne réponse d'un coéquipier, ou après 10 s. */
@@ -777,12 +846,19 @@ function leverArret(V) {
 function scoreManche(j) { return j.score - (j.base || 0); }
 function membres(E) { return Object.values(S.joueurs).filter((j) => j.equipe === E.i && j.enLigne); }
 
+/**
+ * Remplissage de la flamme (0 à 1) : moyenne de l'avancée de chaque téléphone vers le palier en cours,
+ * chacun plafonné à 100 %. Elle se remplit à chaque bonne réponse (même avec un seul téléphone)
+ * et n'atteint 1 que lorsque TOUS les téléphones ont atteint le palier.
+ */
 function flamme(E) {
   if (!E.actif) return 0;
   if (E.palier >= S.paliers.length) return 1;
   const m = membres(E);
   if (!m.length) return 0;
-  return m.filter((j) => scoreManche(j) >= S.paliers[E.palier]).length / m.length;
+  const avant = E.palier ? S.paliers[E.palier - 1] : 0, cible = S.paliers[E.palier];
+  const part = (j) => Math.max(0, Math.min(1, (scoreManche(j) - avant) / (cible - avant)));
+  return m.reduce((s, j) => s + part(j), 0) / m.length;
 }
 function flammeN(E) {
   if (!E.actif || E.palier >= S.paliers.length) return membres(E).length;
@@ -858,8 +934,8 @@ function cloreVote(E) {
   if (!gagnantes.length) code = V.cartes[Math.floor(Math.random() * V.cartes.length)];      // aucun vote : tirage
   else if (gagnantes.length === 1) code = gagnantes[0];
   else code = gagnantes.includes(V.votes[E.declencheur]) ? V.votes[E.declencheur] : melanger(gagnantes)[0]; // égalité
-  if (S.statut !== "fini") jouerCarteEquipe(E, code);
-  if (E.votesEnAttente > 0) setTimeout(() => lancerVote(E), 1500);
+  if (S.statut === "en_cours" || S.statut === "pause") jouerCarteEquipe(E, code);
+  if (E.votesEnAttente > 0) plusTard(1500, () => lancerVote(E));
 }
 
 function envoyerEffetEquipe(C, code, de, extra = {}) {
@@ -970,7 +1046,7 @@ function construirePistes() {
     }
     c.append(d);
   }
-  $("aide-course").textContent = "Une question est acquise quand assez de téléphones différents de l'équipe y ont bien répondu. Points = questions acquises × bonnes réponses requises ÷ téléphones de l'équipe. L'équipe en tête arrive au terminus au coup de sifflet final.";
+  $("aide-course").textContent = "Une question est acquise quand assez de téléphones différents de l'équipe y ont bien répondu. Points = questions acquises × bonnes réponses requises ÷ téléphones de l'équipe. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche.";
   majPistes();
 }
 
@@ -1056,17 +1132,23 @@ function majQuai(c, e, m) {
   const ids = new Set(m.map((j) => j.id));
   conv.querySelectorAll(".wagon").forEach((w) => { if (!ids.has(w.dataset.id)) w.remove(); });
   for (const J of m) {
-    if ([...conv.querySelectorAll(".wagon")].some((w) => w.dataset.id === J.id)) continue;
+    const deja = [...conv.querySelectorAll(".wagon")].find((w) => w.dataset.id === J.id);
+    if (deja) {
+      const b = deja.querySelector(".bulle");
+      if (b) b.textContent = b.title = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
+      continue;
+    }
     const w = wagonEl(true);
     w.dataset.id = J.id;
     w.classList.add("arrivee", "coucou");
     conv.prepend(w);
-    quai.querySelectorAll(".bulle").forEach((x) => x.remove()); // une seule bulle à la fois
+    // La bulle du pseudo reste jusqu'au départ : chacun vérifie que son pseudo apparaît bien.
     const b = document.createElement("span");
     b.className = "bulle";
     b.textContent = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
+    b.title = b.textContent;
     w.append(b);
-    setTimeout(() => { b.remove(); w.classList.remove("coucou", "arrivee"); }, 4000);
+    setTimeout(() => w.classList.remove("coucou", "arrivee"), 4000);
     son("juste");
   }
   const n = conv.querySelectorAll(".wagon").length;
@@ -1201,9 +1283,12 @@ function compteur(n, juste, titre) {
 
 function terminer(raison) {
   if (!["en_cours", "pause", "intermanche"].includes(S.statut)) return;
+  const enCourse = S.statut !== "intermanche";
   S.statut = "fini";
+  if (enCourse) arreterEffets();
   majPistes();
   const cl = classement();
+  if (enCourse) S.resultats.push({ manche: S.manche, cl });
   const debrief = plusRatees(5);
   ecrireMeta({ raison, classement: cl, debrief, ratees: null });
   son("palier");
@@ -1213,6 +1298,10 @@ function terminer(raison) {
   $("intermanche").classList.add("cache");
   $("fin").classList.remove("cache");
   $("podium-pix").replaceChildren(podiumEl(cl));
+  // Manches indépendantes : le podium est celui de la dernière manche, les vainqueurs des précédentes sont rappelés.
+  $("podium").querySelector("h2").textContent = S.resultats.length > 1 ? `Classement de la manche ${S.resultats.at(-1).manche}` : "Classement final";
+  const avant = S.resultats.slice(0, -1).map((x) => x.cl[0] ? `Manche ${x.manche} : ${x.cl[0].forme} ${x.cl[0].nom} (${x.cl[0].points.toFixed(1)} pts)` : "").filter(Boolean);
+  if (avant.length) { const p = document.createElement("p"); p.className = "doux raison"; p.textContent = "Vainqueur" + (avant.length > 1 ? "s" : "") + " — " + avant.join(" · "); $("podium-pix").after(p); }
   const h = document.createElement("p"); h.className = "doux raison"; h.textContent = raison;
   $("podium").querySelector("h2").after(h);
   remplirRatees($("debrief").querySelector("ol"), debrief);

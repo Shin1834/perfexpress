@@ -68,9 +68,12 @@
   .wagon.arrivee { animation: arrivee-w .6s steps(6); }
   @keyframes arrivee-w { from { transform: translateX(-24px); opacity: 0; } }
   .bulle { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: #fff; color: #10131a; font-family: var(--police-titre);
-    font-size: 9px; line-height: 1.4; padding: 5px 7px; border: 2px solid #10131a; box-shadow: 3px 3px 0 #0008; white-space: nowrap; z-index: 2; animation: bulle 4s steps(1) forwards; }
-  @keyframes bulle { 90% { opacity: 1; } 100% { opacity: 0; } }
-  .quai { margin: 10px auto 0; min-height: 70px; display: flex; align-items: flex-end; justify-content: center; padding: 30px 4px 0;
+    font-size: 8px; line-height: 1.4; padding: 4px 6px; border: 2px solid #10131a; box-shadow: 3px 3px 0 #0008; white-space: nowrap; z-index: 2; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+  /* Bulles gardées jusqu'au départ (vérification des pseudos) : en quinconce pour limiter les chevauchements ;
+     la dernière arrivée passe devant, survolée elle passe aussi devant. */
+  .wagon:nth-child(even) .bulle { bottom: calc(100% + 30px); }
+  .wagon.coucou .bulle, .bulle:hover { z-index: 3; }
+  .quai { margin: 10px auto 0; min-height: 70px; display: flex; align-items: flex-end; justify-content: center; padding: 58px 4px 0;
     border-bottom: 6px solid; border-image: repeating-linear-gradient(90deg, #6b7280 0 8px, #3a4458 8px 12px) 6; }
   /* Malus encaissé : un wagon (malus individuel) ou tout le train (malus d'équipe) */
   /* Choc en blanc : aucune équipe n'a cette couleur (le rouge se confondait avec l'équipe Rouge). */
@@ -189,7 +192,7 @@
     <h2 id="titre-intermanche" class="titre" style="text-align:center"></h2>
     <div class="deux-colonnes">
       <div class="carte"><h2>Classement provisoire</h2><ol id="im-classement"></ol></div>
-      <div class="carte"><h2>À retenir : les questions les plus ratées</h2><ol id="im-ratees"></ol></div>
+      <div class="carte"><h2>À retenir : les questions les plus difficiles</h2><ol id="im-ratees"></ol></div>
     </div>
     <p style="text-align:center;margin-top:16px"><button id="suivante">Lancer la manche suivante</button></p>
   </section>
@@ -198,7 +201,7 @@
   <section id="fin" class="cache">
     <div class="fin-grille">
       <div id="podium" class="carte"><h2 class="titre" style="text-align:center">Classement final</h2><div id="podium-pix"></div></div>
-      <div id="debrief" class="carte"><h2>À retenir : les questions les plus ratées</h2><ol></ol></div>
+      <div id="debrief" class="carte"><h2>À retenir : les questions les plus difficiles</h2><ol></ol></div>
     </div>
     <p style="margin-top:16px"><button id="exporter" class="second">Exporter les résultats de cette partie (CSV)</button>
       <button id="nouvelle">Nouvelle partie (mêmes questions et réglages)</button>
