@@ -142,15 +142,31 @@ export function traitsVitesse(couleur = "#ffffff", conteneur = null) {
   setTimeout(() => z.remove(), 1500);
 }
 
-/** Flamme d'équipe (dessin original) ; remplir avec majFlamme(). */
-const FLAMME = "M12 1C14 6 18 8 18 13C19 11 20 10 21 8C23 13 23 17 22 21A10 8.5 0 0 1 2 21C1 17 2 13 4 10C5 12 6 13 7 14C7 9 10 5 12 1Z";
+/**
+ * Jauge d'équipe (avancée vers le palier, qui donne une carte d'équipe) : petite locomotive en pixel art
+ * (dessin original) qui se remplit de l'arrière vers l'avant. Les noms « flamme » restent dans le code
+ * (ancienne icône, remplacée le 04/12 pour rester dans le thème ferroviaire).
+ */
+const TRAIN_JAUGE = [
+  "xxxxxxx.....xx.....",
+  "x..x..x.....xx.....",
+  "x..x..xxxxxxxxxxxx.",
+  "xxxxxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxxxxx",
+  "xxxxxxxxxxxxxxxxxxx",
+  ".xxx...xxx...xxx..x",
+  "x...x.x...x.x...x..",
+  ".xxx...xxx...xxx..."
+];
+const TRAIN_RECTS = TRAIN_JAUGE.flatMap((l, y) => [...l].map((c, x) => (c === "x" ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ""))).join("");
 export function flammeHTML() {
-  return `<svg viewBox="0 0 24 30" class="fl-fond"><path d="${FLAMME}"/></svg><svg viewBox="0 0 24 30" class="fl-feu"><path d="${FLAMME}"/></svg>`;
+  const svg = (classe) => `<svg viewBox="0 0 19 9" class="${classe}" shape-rendering="crispEdges">${TRAIN_RECTS}</svg>`;
+  return svg("fl-fond") + svg("fl-feu");
 }
 export function majFlamme(el, part) {
   const f = Math.max(0, Math.min(1, part || 0));
   const avant = Number(el.dataset.part || 0);
-  el.querySelector(".fl-feu").style.clipPath = `inset(${((1 - f) * 100).toFixed(1)}% 0 0 0)`;
+  el.querySelector(".fl-feu").style.clipPath = `inset(0 ${((1 - f) * 100).toFixed(1)}% 0 0)`;
   el.classList.toggle("pleine", f >= 1);
   if (f > avant) { el.classList.remove("attise"); void el.offsetWidth; el.classList.add("attise"); }
   el.dataset.part = String(f);

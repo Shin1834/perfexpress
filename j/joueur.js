@@ -527,7 +527,7 @@ function ouvrirVote(vote) {
   vitesse("#ffd23f");
   vibrer([80, 60, 80]);
   $("vote-palier").textContent = vote.palier || "";
-  $("vote-msg").textContent = "Égalité : la voix de celui qui a complété la flamme l'emporte.";
+  $("vote-msg").textContent = "Égalité : la voix de celui qui a rempli la jauge l'emporte.";
   const zone = $("vote-cartes");
   let vote_fait = false;
   zone.replaceChildren(...vote.cartes.map((code) => boutonCarte(code, (c, b) => {

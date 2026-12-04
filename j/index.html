@@ -26,9 +26,9 @@
   #numero-joueur { font-family: var(--police-titre); font-size: 1.6rem; color: var(--accent); }
   #q-entete { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; min-height: 40px; }
   #q-signal-msg { color: var(--jaune); font-weight: 700; font-size: .9rem; }
-  #q-texte { font-size: 1.2rem; font-weight: 600; margin: 6px 0 14px; }
+  #q-texte { font-size: 1.4rem; line-height: 1.3; font-weight: 600; margin: 6px 0 14px; }
   #q-props { display: grid; gap: 10px; }
-  #q-props button { text-align: left; background: var(--carte2); padding: 16px 18px; font-size: 1.05rem; }
+  #q-props button { text-align: left; background: var(--carte2); padding: 16px 18px; font-size: 1.22rem; line-height: 1.25; }
   /* Cadres en pixel art : coins en escalier, bord épais et ombre basse, comme un bouton d'arcade. */
   #q-props button, .cartes button { border: 0; border-radius: 0; --cadre: #56617a;
     box-shadow: inset 0 0 0 3px var(--cadre), inset 0 -6px 0 0 #00000045, inset 0 6px 0 0 #ffffff10;
@@ -60,26 +60,26 @@
   body.fx-actif .bandeau-fx .detail { font-size: .8rem; line-height: 1.3; }
   body.serre main { padding-top: 6px; padding-bottom: 8px; }
   body.serre #entete { margin-bottom: 6px; }
-  body.serre #q-texte { font-size: 1.05rem; margin: 4px 0 10px; }
+  body.serre #q-texte { font-size: 1.22rem; margin: 4px 0 10px; }
   body.serre #q-props { gap: 7px; }
-  body.serre #q-props button { padding: 11px 14px; font-size: .98rem; }
+  body.serre #q-props button { padding: 11px 14px; font-size: 1.1rem; }
   body.serre2 #entete { display: none; }
-  body.serre2 #q-texte { font-size: .95rem; margin: 2px 0 8px; }
-  body.serre2 #q-props button { padding: 9px 12px; font-size: .9rem; }
+  body.serre2 #q-texte { font-size: 1.08rem; margin: 2px 0 8px; }
+  body.serre2 #q-props button { padding: 9px 12px; font-size: 1rem; }
   body.serre2 .bandeau-fx .nom-fx { font-size: .62rem; }
   /* Correction et choix de carte trop hauts : on rogne le haut, jamais de défilement.
      1er cran : barre, en-tête, signal et propositions non concernées masqués (restent la bonne et celle choisie). */
   body.retour-serre main { padding-top: 6px; padding-bottom: 8px; }
   body.retour-serre #entete, body.retour-serre #barre, body.retour-serre #q-entete,
   body.retour-serre #q-props button:not(.bonne):not(.fausse) { display: none; }
-  body.retour-serre #q-texte { font-size: 1rem; margin: 2px 0 8px; }
+  body.retour-serre #q-texte { font-size: 1.1rem; margin: 2px 0 8px; }
   body.retour-serre #q-props { gap: 6px; }
-  body.retour-serre #q-props button { padding: 9px 12px; font-size: .92rem; }
+  body.retour-serre #q-props button { padding: 9px 12px; font-size: 1.02rem; }
   body.retour-serre #retour-titre { font-size: 1.1rem; margin: 8px 0 4px; }
   body.retour-serre .bandeau-fx, body.retour-serre #aide { padding: 5px 8px; margin-bottom: 5px; }
   /* 2e cran : textes resserrés, question et explication limitées à 3 lignes, cartes plus compactes. */
   body.retour-serre2 #q-texte, body.retour-serre2 #retour-explication { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  body.retour-serre2 #q-texte { font-size: .9rem; }
+  body.retour-serre2 #q-texte { font-size: 1rem; }
   body.retour-serre2 #retour-explication { font-size: .85rem; margin: 4px 0; }
   body.retour-serre2 .bandeau-fx .detail { display: none; }
   body.retour-serre2 .cartes { gap: 6px; margin-top: 6px; }
@@ -167,7 +167,7 @@
   /* Arrivée des propositions, l'une après l'autre */
   #q-props button.entre { animation: prop-entre .18s ease-out; }
   @keyframes prop-entre { from { opacity: 0; transform: translateX(28px); } }
-  /* Réponse décisive pour la flamme : traits de vitesse verticaux sur les bords, cadres dorés, message */
+  /* Réponse décisive (elle peut donner une carte d'équipe) : traits de vitesse verticaux sur les bords, cadres dorés, message */
   #traits-v { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; display: none; }
   body.decisif #traits-v { display: block; }
   #traits-v i { position: absolute; top: -30vh; width: 3px; background: linear-gradient(transparent, var(--jaune)); opacity: .8; animation: trait-v .6s linear infinite; }
@@ -184,7 +184,7 @@
     <span class="titre">PERF<b>express</b></span>
     <span id="badge" class="pastille-equipe"></span>
   </div>
-  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Flamme d'équipe : avancée de toute l'équipe vers le palier (pleine quand chaque téléphone l'a atteint)"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
+  <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Jauge d'équipe : avancée de toute l'équipe vers le palier. Pleine (chaque téléphone a atteint le palier) = une carte d'équipe à voter"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
   <div id="aide" class="cache"></div>
   <div id="fx-equipe" class="bandeau-fx cache"></div>
   <div id="fx-perso" class="bandeau-fx cache"></div>
@@ -222,7 +222,7 @@
   <!-- Question -->
   <section id="e-question" class="ecran cache">
     <div id="q-entete"><span id="q-signal" class="signal"></span><span id="q-signal-msg"></span></div>
-    <div id="decisif-msg">🔥 CETTE RÉPONSE PEUT REMPLIR LA FLAMME !</div>
+    <div id="decisif-msg">★ BONNE RÉPONSE = UNE CARTE D'ÉQUIPE À VOTER !</div>
     <div id="q-texte"></div>
     <div id="q-props"></div>
     <div id="e-retour" class="cache">
@@ -262,7 +262,7 @@
 <div id="compte" class="compte cache"></div>
 <div id="voile-effet" class="voile cache"><div><p class="titre" id="ve-titre"></p><p id="ve-texte"></p><p class="doux petit" id="ve-de"></p><div class="jauge"><div id="ve-jauge"></div></div></div></div>
 <div id="voile-vote" class="voile cache"><div style="width:100%;max-width:480px">
-  <p class="titre" style="color:var(--accent)">🔥 PALIER <span id="vote-palier"></span> FRANCHI !</p>
+  <p class="titre" style="color:var(--accent)">🚂 PALIER <span id="vote-palier"></span> FRANCHI !</p>
   <p>Votez pour la carte de votre équipe :</p>
   <div class="cartes" id="vote-cartes"></div>
   <div class="jauge" style="color:var(--accent)"><div id="jauge-vote"></div></div>

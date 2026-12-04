@@ -33,15 +33,15 @@ input, select { font: inherit; padding: 10px; border-radius: 8px; border: 1px so
 .vitesse i { position: absolute; right: -70vw; height: 3px; border-radius: 2px; opacity: .85; animation: trait linear both; }
 @keyframes trait { to { transform: translateX(-180vw); } }
 
-/* Flamme d'équipe qui se remplit de bas en haut */
-.flamme-ico { position: relative; display: inline-block; width: 22px; height: 28px; vertical-align: middle; }
+/* Jauge d'équipe : locomotive qui se remplit de l'arrière vers l'avant (palier = carte d'équipe) */
+.flamme-ico { position: relative; display: inline-block; width: 38px; height: 18px; vertical-align: middle; }
 .flamme-ico svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.flamme-ico .fl-fond path { fill: #3a4458; }
-.flamme-ico .fl-feu path { fill: #ff8a3d; }
+.flamme-ico .fl-fond { fill: #3a4458; }
+.flamme-ico .fl-feu { fill: #ff8a3d; }
 .flamme-ico .fl-feu { transition: clip-path .6s ease-out; }
-.flamme-ico.pleine .fl-feu path { fill: #ffd23f; }
+.flamme-ico.pleine .fl-feu { fill: #ffd23f; }
 .flamme-ico.attise { animation: attise .6s ease-out; }
-@keyframes attise { 40% { transform: scale(1.4); filter: drop-shadow(0 0 6px #ff8a3d); } }
+@keyframes attise { 40% { transform: scale(1.25) translateX(3px); filter: drop-shadow(0 0 6px #ff8a3d); } }
 
 /* Compte à rebours des dernières secondes, en transparence */
 .compte { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3;

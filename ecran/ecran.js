@@ -891,9 +891,9 @@ function verifierPalier(E, idDeclencheur) {
     E.palier++;
     son("palier");
     vitessePiste(E, "#ffd23f");
-    S.bandeau = `🔥 Équipe ${E.nom} franchit le palier ${E.palier} !`;
+    S.bandeau = `🚂 Équipe ${E.nom} franchit le palier ${E.palier} : carte d'équipe !`;
     S.bandeauJusqua = maintenant() + 5000;
-    evenement(`🔥 ${E.forme} ${E.nom} franchit le palier ${E.palier} : vote d'équipe`);
+    evenement(`🚂 ${E.forme} ${E.nom} franchit le palier ${E.palier} : vote d'une carte d'équipe`);
     E.votesEnAttente++;
     E.declencheur = idDeclencheur || null;
   }
