@@ -561,12 +561,14 @@ function phare() {
   n.classList.toggle("cache", !on);
   if (on) {
     const s = (t - x.debut) / 1000;
-    // Balayage limité à la zone de la question (ou des cartes) visible à l'écran.
+    // Balayage de haut en bas puis de bas en haut (3 s par passage), du haut de l'écran
+    // jusqu'à la dernière proposition : chaque passage éclaire la question puis les réponses.
     const rq = $("e-question").getBoundingClientRect();
-    const z = rq.height ? rq : { left: 0, width: innerWidth, top: 0, bottom: innerHeight };
-    const haut = Math.max(0, z.top), bas = Math.min(innerHeight - 60, z.bottom);
-    n.style.setProperty("--x", `${(z.left + z.width * (0.5 + 0.42 * Math.sin(s * 1.7))).toFixed(0)}px`);
-    n.style.setProperty("--y", `${(haut + (bas - haut) * (0.5 + 0.45 * Math.sin(s * 0.9 + 1))).toFixed(0)}px`);
+    const bas = Math.min(innerHeight - 70, rq.height ? rq.bottom : innerHeight);
+    const phase = (s % 6) / 3;
+    const k = phase < 1 ? phase : 2 - phase;
+    n.style.setProperty("--x", `${(innerWidth * (0.5 + 0.06 * Math.sin(s * 2.3))).toFixed(0)}px`);
+    n.style.setProperty("--y", `${(20 + (bas - 20) * k).toFixed(0)}px`);
   }
   requestAnimationFrame(phare);
 }
