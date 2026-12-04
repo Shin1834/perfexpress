@@ -31,9 +31,12 @@ export function paliersAuto(moyenneTel) {
  * carte : texte montré au moment du choix ; subi : texte montré au téléphone qui reçoit l'effet.
  */
 export const CARTES = {
-  B1: { nom: "Aiguillage", type: "bonus", poids: 3, carte: "Votre prochaine question n'aura que 3 propositions." },
+  B1: { nom: "Sillon prioritaire", type: "bonus", poids: 3, carte: "Votre prochaine question n'aura que 3 propositions.", subi: "Votre prochaine question n'aura que 3 propositions." },
   B2: { nom: "Tunnel court", type: "bonus", poids: 3, duree: 30000, carte: "Votre téléphone est protégé des malus pendant 30 s.", subi: "Votre wagon est à l'abri des malus." },
   B3: { nom: "Double voie", type: "bonus", poids: 1, carte: "Votre prochaine bonne réponse retire directement la question (+1 gare).", subi: "Votre prochaine bonne réponse retire la question." },
+  B4: { nom: "Annonce anticipée", type: "bonus", poids: 2, carte: "Votre prochaine erreur n'est pas définitive : vous rejouez aussitôt la question.", subi: "Votre prochaine erreur pourra être rattrapée." },
+  B5: { nom: "Correspondance", type: "bonus", poids: 2, carte: "Votre prochaine carte arrive après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
+  B6: { nom: "Secours", type: "bonus", poids: 1, duree: 30000, carte: "Dépanne un coéquipier qui subit un malus (ou le premier touché dans les 30 s).", subi: "Prêt à dépanner le premier coéquipier touché." },
   M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Des nuages masquent l'écran d'un adversaire (5 s).", subi: "Des nuages masquent votre écran." },
   M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît (4 s de freinage).", subi: "Votre question est perdue. Une autre arrive." },
   M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, carte: "Un adversaire roule dans le noir pendant 8 s.", subi: "Un phare balaie la voie : touchez la bonne réponse quand vous la voyez." },

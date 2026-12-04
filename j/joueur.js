@@ -166,6 +166,7 @@ function rejoindre(id) {
   fb.onValue(r(`parties/${P}/ret/${id}`), (s) => {
     const v = s.val();
     if (!v || !affichee || v.n !== affichee.n || !attendRetour) return;
+    if (v.rejouer) { deuxiemeEssai(v.exclu); return; }
     afficherRetour(v);
   });
 
@@ -223,6 +224,19 @@ function repondre(k, bouton) {
   bouton.classList.add("choisi");
   $("q-props").querySelectorAll("button").forEach((b) => { b.disabled = true; });
   fb.set(r(`parties/${P}/rep/${monId}`), { n: affichee.n, choix: k, t: maintenant() });
+}
+
+/** Annonce anticipée : mauvaise réponse rattrapable, la proposition choisie est barrée et on rejoue tout de suite. */
+function deuxiemeEssai(exclu) {
+  attendRetour = false;
+  son("faux");
+  vibrer(120);
+  annoncer("ANNONCE ANTICIPÉE : mauvaise voie, rejouez !");
+  $("q-props").querySelectorAll("button").forEach((b, k) => {
+    b.classList.remove("choisi");
+    if (k === exclu) { b.classList.add("fausse", "barree"); b.disabled = true; }
+    else b.disabled = false;
+  });
 }
 
 function afficherRetour(v) {
@@ -393,17 +407,28 @@ function ecouterEffets(id) {
     const v = s.val();
     if (fxVu === null) { fxVu = v ? v.n : 0; return; }
     if (!v) return;
-    if (v.fini) { if (v.code === "CF") { const p = effets.get("perso"); if (p) p.fin = Math.min(p.fin, maintenant()); effets.delete("perso"); } return; }
+    if (v.fini) {
+      // Fin anticipée du malus en cours (arrêt absolu levé, ou Secours d'un coéquipier) : tic() fait le ménage.
+      const p = effets.get("perso");
+      if (p) { p.debut = Math.min(p.debut, maintenant()); p.fin = Math.min(p.fin, maintenant()); }
+      if (v.par) { annoncer(`SECOURS : dépanné par ${v.par} !`); son("bonus"); vitesse("#2fbf71"); }
+      return;
+    }
     if (v.n <= fxVu) return;
     fxVu = v.n;
     if (v.esquive) { annoncer(`TUNNEL : ${CARTES[v.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); return; }
     ajouterEffet("perso", v.code, v.duree || CARTES[v.code].duree, v.de);
   });
 
-  // Bonus personnel en cours (Aiguillage, Tunnel court, Double voie).
+  // Bonus personnel en cours (Sillon prioritaire, Tunnel court, Double voie, Annonce anticipée, Correspondance, Secours).
   fb.onValue(r(`parties/${P}/bonus/${id}`), (s) => {
     const v = s.val();
     if (!v) { bonus = null; return; }
+    if (v.fait) { // Secours utilisé
+      if (bonus?.t !== v.t) { annoncer(`SECOURS : vous avez dépanné ${v.fait} !`); son("bonus"); }
+      bonus = { code: v.code, t: v.t, fin: 0, duree: 0 };
+      return;
+    }
     if (!bonus || bonus.t !== v.t) { bonus = { code: v.code, t: v.t, fin: v.duree ? maintenant() + v.duree : Infinity, duree: v.duree }; son("bonus"); vitesse("#2fbf71"); }
   });
 

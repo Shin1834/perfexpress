@@ -315,7 +315,7 @@ function ecouter() {
       if (!J) {
         J = S.joueurs[id] = {
           id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null,
-          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, offre: null, offreN: 0, cf: false, choisies: [], derniereOffre: []
+          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, versCarte: 0, fxCode: null, offre: null, offreN: 0, cf: false, choisies: [], derniereOffre: []
         };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
         else S.prochainNum = Math.max(S.prochainNum, v.num + 1);
@@ -576,10 +576,26 @@ function surReponse(id, v) {
       if (nbOk(E, qid) >= E.seuil) { E.restantes.delete(qid); E.gares++; voieLibre = true; alimenter(E); }
     }
     liberer(E, id); // Arrêt absolu d'un coéquipier levé par cette bonne réponse
-    if (J.score % CARTE_TOUTES_LES === 0) carte = offrirCarte(J);
+    // Une carte toutes les 3 bonnes réponses ; 2 seulement avec Correspondance (sans nouvelle Correspondance dans l'offre).
+    J.versCarte++;
+    if (J.versCarte >= (J.correspondance ? 2 : CARTE_TOUTES_LES)) {
+      const exclu = J.correspondance ? ["B5"] : [];
+      if (J.correspondance) { J.correspondance = false; finBonus(id); }
+      J.versCarte = 0;
+      carte = offrirCarte(J, exclu);
+    }
   } else {
-    st.ko++;
+    st.ko++; // l'erreur compte toujours dans le classement des questions ratées, même rattrapée
     J.rates.add(qid);
+    // Annonce anticipée : la même question est rejouée aussitôt, sans la proposition choisie.
+    if (J.annonce && S.statut === "en_cours") {
+      J.annonce = false;
+      finBonus(id);
+      J.courant = { n: v.n, qid, bonne, rejeu: true };
+      fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste: false, rejouer: true, exclu: Number(v.choix), t: maintenant() });
+      evenement(`${etiquette(J)} : ANNONCE ANTICIPÉE, deuxième essai`);
+      return;
+    }
   }
   fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste, bonne, explication: Q.explication || "", voieLibre, carte });
   fb.set(r(`parties/${S.p}/joueurs/${id}/score`), J.score);
@@ -617,8 +633,11 @@ function poidsVariete(J, c) {
 }
 
 /** 3 cartes : 1 bonus, 1 malus, 1 au hasard (toutes différentes). */
-function offrirCarte(J) {
-  const tirerBonus = (exclu) => { const l = BONUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => (CARTES[c].poids || 1) * poidsVariete(J, c))); };
+function offrirCarte(J, exclus = []) {
+  // Secours n'a de sens qu'avec au moins un coéquipier.
+  const seul = membres(S.equipes[J.equipe]).length < 2;
+  const permis = BONUS.filter((c) => !exclus.includes(c) && !(c === "B6" && seul));
+  const tirerBonus = (exclu) => { const l = permis.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => (CARTES[c].poids || 1) * poidsVariete(J, c))); };
   const tirerMalus = (exclu) => { const l = MALUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => poidsVariete(J, c))); };
   const cartes = [tirerBonus([])];
   cartes.push(tirerMalus(cartes));
@@ -645,11 +664,42 @@ function jouerBonus(id, code) {
   // Un seul bonus en attente : le nouveau remplace l'ancien.
   J.aiguillage = code === "B1";
   J.doubleVoie = code === "B3";
+  J.annonce = code === "B4";
+  J.correspondance = code === "B5";
+  J.secoursFin = 0;
   if (code === "B2") J.protegeFin = maintenant() + CARTES.B2.duree;
   fb.set(r(`parties/${S.p}/bonus/${id}`), { code, duree: CARTES[code].duree || 0, t: maintenant() });
   evenement(`${etiquette(J)} active ${CARTES[code].nom.toUpperCase()}`);
+  if (code === "B6") {
+    // Secours : dépanne tout de suite le coéquipier le plus gêné ; sinon reste prêt 30 s.
+    const t = maintenant();
+    const genes = membres(S.equipes[J.equipe]).filter((V) => V !== J && (V.cf || V.fxFin > t)).sort((a, b) => b.fxFin - a.fxFin);
+    if (genes.length) depanner(genes[0], J);
+    else J.secoursFin = t + CARTES.B6.duree;
+  }
 }
 function finBonus(id) { fb.remove(r(`parties/${S.p}/bonus/${id}`)); }
+
+/** Secours : fin immédiate du malus subi par V (y compris l'arrêt absolu), grâce au coéquipier S. */
+function depanner(V, Sauveteur) {
+  if (V.cf) leverArret(V);
+  V.fxFin = 0;
+  fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code: V.fxCode || "M1", fini: true, par: Sauveteur.pseudo || `n° ${Sauveteur.num}` });
+  // Le sauveteur est prévenu (et son bandeau « Secours prêt » disparaît).
+  fb.set(r(`parties/${S.p}/bonus/${Sauveteur.id}`), { code: "B6", fait: V.pseudo || `n° ${V.num}`, t: maintenant() });
+  evenement(`${etiquette(Sauveteur)} dépanne ${etiquette(V)} : SECOURS !`);
+  const w = wagonDe(V);
+  animer(w, "evite");
+  etiquetteFx(V.equipe, w, "SECOURS !", true, false);
+}
+/** Un coéquipier de V a un Secours prêt : il intervient dès l'impact du malus. */
+function secoursPret(V) {
+  const t = maintenant();
+  const Sv = membres(S.equipes[V.equipe]).find((x) => x !== V && x.secoursFin > t);
+  if (!Sv) return;
+  Sv.secoursFin = 0;
+  setTimeout(() => { if (S.statut !== "fini") depanner(V, Sv); }, AVERTISSEMENT_MS + 400);
+}
 
 /**
  * Malus individuel : équipe visée tirée automatiquement dans la moitié haute du classement ;
@@ -674,7 +724,9 @@ function jouerMalus(J, code) {
     }
     const duree = code === "CF" ? CARTES.CF.duree : CARTES[code].duree;
     V.fxFin = t + AVERTISSEMENT_MS + duree;
+    V.fxCode = code;
     fb.set(r(`parties/${S.p}/fx/${V.id}`), { n: V.fxN, code, de, duree });
+    secoursPret(V);
     son("malus");
     evenement(`${etiquette(J)} envoie ${CARTES[code].nom.toUpperCase()} à ${etiquette(V)}`);
     chocWagon(V, code, false);
