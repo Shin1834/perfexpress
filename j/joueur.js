@@ -444,7 +444,7 @@ function ecouterEffets(id) {
   });
 
   // Équipe : effets d'équipe, vote, place, entraide.
-  let efxVu = null, voteVu = null, rangAffiche = null, rangCandidat = null, depuis = 0, derniereAnnonce = 0;
+  let efxVu = null, voteVu = null, rangAffiche = null;
   fb.onValue(r(`parties/${P}/equipes/${E}`), (s) => {
     const v = s.val() || {};
     equipe = v;
@@ -469,22 +469,18 @@ function ecouterEffets(id) {
     if (!v.vote) $("voile-vote").classList.add("cache");
     // Entraide et arrêt absolu d'un coéquipier
     majAide(v.aide, v.cf);
-    // Place de l'équipe : annoncée si elle tient 5 s, au plus un message toutes les 10 s.
+    // Place de l'équipe : annoncée dès que le grand écran publie le nouveau classement (décision du 04/12, sans délai).
     const place = v.ordre || v.rang;
     if (place && statut !== "accueil") {
-      if (rangAffiche === null) rangAffiche = place;
-      if (place !== rangCandidat) { rangCandidat = place; depuis = maintenant(); }
+      if (rangAffiche === null || statut !== "en_cours") rangAffiche = place;
+      else if (place !== rangAffiche) {
+        const monte = place < rangAffiche;
+        rangAffiche = place;
+        annoncer(place === 1 ? "▲ VOTRE ÉQUIPE PREND LA TÊTE !" : monte ? `▲ VOTRE ÉQUIPE PASSE ${rangTexte(place).toUpperCase()} !` : `▼ VOTRE ÉQUIPE RECULE : ${rangTexte(place).toUpperCase()} PLACE`, !monte);
+        son(monte ? "monte" : "descend");
+      }
     }
   });
-  setInterval(() => {
-    if (rangCandidat === null || rangCandidat === rangAffiche || statut !== "en_cours") return;
-    if (maintenant() - depuis < 5000 || maintenant() - derniereAnnonce < 10000) return;
-    const monte = rangCandidat < rangAffiche;
-    rangAffiche = rangCandidat;
-    derniereAnnonce = maintenant();
-    annoncer(rangAffiche === 1 ? "▲ VOTRE ÉQUIPE PREND LA TÊTE !" : monte ? `▲ VOTRE ÉQUIPE PASSE ${rangTexte(rangAffiche).toUpperCase()} !` : `▼ VOTRE ÉQUIPE RECULE : ${rangTexte(rangAffiche).toUpperCase()} PLACE`, !monte);
-    son(monte ? "monte" : "descend");
-  }, 500);
 }
 
 /**
