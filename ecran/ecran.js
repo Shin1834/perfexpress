@@ -528,7 +528,7 @@ function classement() {
 /**
  * Équipes actives triées par points. À égalité, l'équipe qui a atteint ce total la première est devant
  * (décision du 04/12) ; `e.depuis` = moment où son total a changé pour la dernière fois.
- * e.ordre = place affichée (1 à n, sans ex æquo) ; e.rang = rang des règles de cartes (ex æquo = même rang).
+ * e.ordre = place (1 à n, sans ex æquo) : affichage ET règles de cartes (décision du 04/12) ; e.rang = rang avec ex æquo (gardé pour info).
  */
 function rangs() {
   const t0 = maintenant();
@@ -930,7 +930,7 @@ function lancerVote(E) {
   // Travaux sur la voie et ITC jamais proposés à l'équipe en tête (décisions du 04/12 : ces cartes semblent la viser elle-même).
   // Il lui reste Tunnel long et TGV : son vote n'a que 2 cartes.
   rangs();
-  const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !((c === "E5" || c === "E7") && E.rang === 1));
+  const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !((c === "E5" || c === "E7") && E.ordre === 1));
   // Rattrapage : pour une équipe de la moitié basse, l'une des 3 cartes est toujours la LTV.
   // Les autres suivent le tirage équilibré de l'équipe (une carte déjà votée revient moins, puis plus du tout).
   const cartes = estMoitieBasse(E) ? ["E6"] : [];
