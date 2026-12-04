@@ -127,6 +127,7 @@ async function creerPartie() {
  */
 function nouvellePartie() {
   if (!S.lignes) return;
+  cumuler(); // les réponses de la partie précédente rejoignent le classement cumulé
   try {
     sessionStorage.setItem("pfx-relance", JSON.stringify({
       lignes: S.lignes, docsActifs: [...(S.docsActifs || [])], docsConnus: !!S.docsConnus, ancienne: S.p,
@@ -1023,21 +1024,88 @@ function terminer(raison) {
   const h = document.createElement("p"); h.className = "doux"; h.textContent = raison;
   $("podium").querySelector("h2").after(h);
   remplirRatees($("debrief").querySelector("ol"), debrief);
+  cumuler();
 }
 
-$("exporter").addEventListener("click", () => {
-  const lignes = [["id", "niveau", "question", "bonnes", "erreurs", "taux_reussite"]];
-  for (const q of S.banque) {
-    const s = S.stats[q.id];
-    if (!s) continue;
-    const taux = Math.round((s.ok / (s.ok + s.ko)) * 100);
-    lignes.push([q.id, q.niveau, q.question, s.ok, s.ko, taux + " %"]);
+// ---------------------------------------------------------------- 10 bis. Résultats par question (partie et cumul)
+/**
+ * Cumul des réponses par question sur toutes les parties jouées sur cet ordinateur.
+ * Gardé dans le navigateur du grand écran (localStorage) : jamais envoyé à la base ni publié.
+ * Une partie n'est ajoutée qu'une fois (fin de partie, nouvelle partie ou fermeture de la page).
+ */
+const CLE_CUMUL = "pfx-cumul";
+const jour = () => new Date().toISOString().slice(0, 10);
+function lireCumul() {
+  try { const c = JSON.parse(lire(CLE_CUMUL)); if (c && c.jeux) return c; } catch { /* cumul illisible : on repart de zéro */ }
+  return { jeux: {}, q: {} };
+}
+/** Enregistre (ou met à jour) les réponses de la partie en cours : une partie n'est jamais comptée deux fois. */
+function cumuler() {
+  if (!S.p || !Object.keys(S.stats).length) return;
+  const c = lireCumul();
+  c.jeux[S.p] = { date: jour(), stats: S.stats };
+  for (const id of Object.keys(S.stats)) {
+    const Q = S.parId[id];
+    if (Q) c.q[id] = { niveau: Q.niveau, question: Q.question, bonne: Q.bonne, document: Q.document };
   }
+  ecrire(CLE_CUMUL, JSON.stringify(c));
+  majCumul();
+}
+addEventListener("pagehide", cumuler); // partie abandonnée : ses réponses sont gardées quand même
+
+/** Totaux par question sur toutes les parties enregistrées. */
+function totaux(c) {
+  const t = {};
+  for (const j of Object.values(c.jeux)) {
+    for (const [id, s] of Object.entries(j.stats)) {
+      const x = (t[id] = t[id] || { ok: 0, ko: 0, parties: 0, ...(c.q[id] || {}) });
+      x.ok += s.ok; x.ko += s.ko; x.parties++;
+    }
+  }
+  return t;
+}
+
+function majCumul() {
+  const c = lireCumul();
+  const t = totaux(c);
+  const nb = Object.keys(c.jeux).length;
+  const n = Object.values(t).reduce((a, x) => a + x.ok + x.ko, 0);
+  const txt = nb
+    ? `Résultats cumulés sur cet ordinateur : ${nb} partie(s), ${Object.keys(t).length} question(s) posées, ${n} réponses.`
+    : "Aucun résultat cumulé pour l'instant.";
+  document.querySelectorAll(".info-cumul").forEach((el) => { el.textContent = txt; });
+}
+majCumul();
+
+/** Lignes classées de la question la moins bien réussie à la mieux réussie (à taux égal : la plus ratée d'abord). */
+function lignesClassement(stats) {
+  const l = Object.entries(stats).map(([id, s]) => {
+    const Q = S.parId[id] || s;
+    const total = s.ok + s.ko;
+    return { id, niveau: Q.niveau || "", document: Q.document || "", question: Q.question || "", bonne: Q.bonne || "", parties: s.parties || 1, ok: s.ok, ko: s.ko, taux: total ? s.ok / total : 0 };
+  }).sort((a, b) => a.taux - b.taux || b.ko - a.ko);
+  return [["rang", "id", "niveau", "document", "question", "bonne_reponse", "parties", "reponses", "bonnes", "erreurs", "taux_reussite"],
+    ...l.map((x, k) => [k + 1, x.id, x.niveau, x.document, x.question, x.bonne, x.parties, x.ok + x.ko, x.ok, x.ko, Math.round(x.taux * 100) + " %"])];
+}
+function telechargerCSV(lignes, nom) {
   const csv = "﻿" + lignes.map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `PERFexpress resultats ${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = nom;
   a.click();
+}
+
+$("exporter").addEventListener("click", () => telechargerCSV(lignesClassement(S.stats), `PERFexpress resultats partie ${jour()}.csv`));
+document.querySelectorAll(".exporter-cumul").forEach((b) => b.addEventListener("click", () => {
+  cumuler(); // la partie en cours ou terminée est comptée avant l'export
+  const t = totaux(lireCumul());
+  if (!Object.keys(t).length) { alert("Aucun résultat cumulé pour l'instant."); return; }
+  telechargerCSV(lignesClassement(t), `PERFexpress classement cumule des questions ${jour()}.csv`);
+}));
+$("raz-cumul").addEventListener("click", () => {
+  if (!confirm("Effacer les résultats cumulés de toutes les parties ? Pensez à les exporter avant.")) return;
+  ecrire(CLE_CUMUL, JSON.stringify({ jeux: {}, q: {} }));
+  majCumul();
 });
 
 $("effacer").addEventListener("click", async () => {
