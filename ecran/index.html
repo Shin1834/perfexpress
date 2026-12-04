@@ -47,7 +47,7 @@
   #podium .raison { text-align: center; }
 
   /* Course */
-  .piste { display: grid; grid-template-columns: 200px 1fr 110px; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .piste { display: grid; grid-template-columns: 270px 1fr 110px; gap: 14px; align-items: center; margin-bottom: 14px; }
   .piste .nom { font-weight: 700; font-size: 1.1rem; }
   .voie { position: relative; height: 72px; background: var(--carte); border-radius: 10px; overflow: hidden; }
   .rail { position: absolute; left: 16px; right: 40px; top: 52px; height: 4px; background: repeating-linear-gradient(90deg, #6b7280 0 10px, transparent 10px 16px); }
@@ -114,6 +114,18 @@
   .ligne-flamme .flamme { flex: 1; margin-top: 0; }
   .flamme { height: 6px; background: #2a3142; border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .flamme > div { height: 100%; background: linear-gradient(90deg, #ff8a3d, #e5484d); transition: width .5s; }
+  /* Voie des paliers : rail, remplissage orange, un signal pixel par palier (nombre = bonnes réponses par téléphone) */
+  .flamme.pal-voie { position: relative; height: 40px; background: none; border-radius: 0; overflow: visible; }
+  .pal-voie::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 5px; background: repeating-linear-gradient(90deg, #4a5468 0 6px, #2a3142 6px 9px); }
+  .pal-voie > .pal-rempli { position: absolute; left: 0; top: 14px; height: 5px; width: 0; background: linear-gradient(90deg, #ff8a3d, #ffd23f); }
+  .pal-sig { position: absolute; top: 0; width: 14px; display: flex; flex-direction: column; align-items: center; }
+  .pal-sig i { width: 14px; height: 14px; background: #3a4458; box-shadow: inset 0 0 0 2px #10131a; }
+  .pal-sig i::after { content: ""; display: block; width: 2px; height: 6px; margin: 14px auto 0; background: #6b7280; }
+  .pal-sig b { margin-top: 8px; font-family: var(--police-titre); font-size: .62rem; color: var(--doux); font-weight: 400; }
+  .pal-sig.franchi i { background: #2fbf71; }
+  .pal-sig.prochain i { background: #ffd23f; animation: sig-prochain 1.2s steps(2) infinite; }
+  .pal-sig.franchi b, .pal-sig.prochain b { color: #fff; }
+  @keyframes sig-prochain { 50% { background: #8a6d10; } }
   .score { text-align: right; font-family: var(--police-titre); font-size: .9rem; }
   .bandeau { text-align: center; font-family: var(--police-titre); color: var(--ko); margin: 10px 0; min-height: 1.4em; }
   .etats { font-size: 1.3rem; min-height: 1.4em; }

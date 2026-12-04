@@ -1052,7 +1052,9 @@ function construirePistes() {
     const d = document.createElement("div");
     d.className = "piste";
     d.dataset.equipe = e.i;
-    d.innerHTML = `<div><div class="nom"></div><div class="petit doux info"></div><div class="ligne-flamme"><span class="flamme-ico">${flammeHTML()}</span><div class="flamme"><div></div></div></div></div>
+    d.innerHTML = `<div><div class="nom"></div><div class="petit doux info"></div><div class="ligne-flamme"><span class="flamme-ico">${flammeHTML()}</span><div class="flamme pal-voie"><div class="pal-rempli"></div>${
+        // Un signal par palier, avec le nombre de bonnes réponses par téléphone à atteindre.
+        S.paliers.map((p, k) => `<span class="pal-sig" style="left:calc(${(k + 1) / S.paliers.length} * (100% - 14px))"><i></i><b>${p}</b></span>`).join("")}</div></div></div>
       <div class="voie"><div class="rail"></div><span class="terminus">🏁</span><span class="train"></span></div>
       <div><div class="score"></div><div class="etats"></div></div>`;
     const nom = d.querySelector(".nom");
@@ -1068,7 +1070,7 @@ function construirePistes() {
     }
     c.append(d);
   }
-  $("aide-course").textContent = "Une question est acquise quand assez de téléphones différents de l'équipe y ont bien répondu. Points = questions acquises × bonnes réponses requises ÷ téléphones de l'équipe. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche.";
+  $("aide-course").textContent = "Une question est acquise quand assez de téléphones différents de l'équipe y ont bien répondu. Points = questions acquises × bonnes réponses requises ÷ téléphones de l'équipe. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
   majPistes();
 }
 
@@ -1085,7 +1087,10 @@ function majPistes() {
     d.querySelectorAll(".gare").forEach((g, k) => g.classList.toggle("passee", (k + 1) / 10 <= pos));
     d.querySelector(".score").textContent = `${points(e).toFixed(1)} pts`;
     d.querySelector(".score").title = `${e.gares} question(s) acquise(s)`;
-    d.querySelector(".flamme > div").style.width = `${Math.round(flamme(e) * 100)}%`;
+    // Voie des paliers : remplie jusqu'à la progression de l'équipe ; signaux vert (franchi), jaune (prochain), gris.
+    const nPal = S.paliers.length;
+    d.querySelector(".pal-rempli").style.width = `${(Math.min(1, (e.palier + (e.palier < nPal ? flamme(e) : 0)) / nPal) * 100).toFixed(1)}%`;
+    d.querySelectorAll(".pal-sig").forEach((s, k) => { s.classList.toggle("franchi", k < e.palier); s.classList.toggle("prochain", k === e.palier); });
     majFlamme(d.querySelector(".flamme-ico"), flamme(e));
     d.querySelector(".flamme").title = e.palier >= S.paliers.length ? "Tous les paliers franchis" : `Palier ${e.palier + 1} : ${S.paliers[e.palier]} bonnes réponses par téléphone`;
     const etats = [];
