@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PERFexpress – QR codes des tables</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<style>
+  /* Page à imprimer : fond blanc, une fiche par table (2 par page A4). */
+  body { margin: 0; font: 16px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; color: #10131a; background: #fff; }
+  .consigne { max-width: 760px; margin: 16px auto; padding: 0 16px; }
+  .consigne button { font: inherit; padding: 10px 16px; border: 0; border-radius: 8px; background: #2d6cdf; color: #fff; cursor: pointer; }
+  .fiche { width: 180mm; height: 128mm; margin: 0 auto 8mm; border: 3mm solid; border-radius: 6mm; box-sizing: border-box;
+    display: grid; grid-template-columns: 70mm 1fr; align-items: center; gap: 8mm; padding: 8mm; break-inside: avoid; page-break-inside: avoid; }
+  .fiche .qr { background: #fff; padding: 2mm; }
+  .fiche .qr img, .fiche .qr canvas { width: 66mm !important; height: 66mm !important; image-rendering: pixelated; }
+  .titre { font-family: "Press Start 2P", monospace; }
+  .jeu { font-size: 9pt; margin: 0 0 6mm; }
+  .jeu b { color: #f5a524; }
+  .equipe { font-size: 20pt; line-height: 1.5; margin: 0 0 6mm; -webkit-text-stroke: .6px #10131a; } /* lisible même en jaune sur blanc */
+  .texte { font-size: 13pt; margin: 0 0 3mm; }
+  .petit { font-size: 9pt; color: #555; word-break: break-all; }
+  @media print {
+    .consigne { display: none; }
+    @page { size: A4 portrait; margin: 10mm; }
+    .fiche:nth-of-type(2n) { page-break-after: always; break-after: page; }
+  }
+</style>
+</head>
+<body>
+<div class="consigne">
+  <h1 class="titre" style="font-size:1.1rem">PERF<b style="color:#f5a524">express</b> · QR codes des tables</h1>
+  <p>Ces QR codes sont <b>fixes</b> : ils mènent toujours à la partie ouverte sur le grand écran. À imprimer une seule fois (2 fiches par page A4), une fiche par table.</p>
+  <p><button onclick="print()">Imprimer</button></p>
+</div>
+<div id="fiches"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import { EQUIPES, RACINE } from "../js/commun.js";
+
+const zone = document.getElementById("fiches");
+EQUIPES.forEach((e, i) => {
+  const url = `${RACINE}j/?e=${i}`;
+  const f = document.createElement("section");
+  f.className = "fiche";
+  f.style.borderColor = e.couleur;
+  f.innerHTML = `<div class="qr"></div><div><p class="titre jeu">PERF<b>express</b></p><p class="titre equipe"></p>
+    <p class="texte">Scannez ce code avec l'appareil photo de votre téléphone pour rejoindre votre équipe.</p>
+    <p class="texte">Un téléphone pour deux.</p><p class="petit"></p></div>`;
+  const t = f.querySelector(".equipe");
+  t.textContent = `${e.forme} Équipe ${e.nom}`;
+  t.style.color = e.couleur;
+  f.querySelector(".petit").textContent = url;
+  new QRCode(f.querySelector(".qr"), { text: url, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+  zone.append(f);
+});
+</script>
+</body>
+</html>

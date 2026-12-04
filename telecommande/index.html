@@ -31,6 +31,7 @@
     <button id="b-reprendre" class="second">⏵ Reprendre</button>
     <button id="b-suivante">⏭ Lancer la manche suivante</button>
     <button id="b-terminer" class="danger">■ Terminer maintenant</button>
+    <button id="b-nouvelle" class="second">↺ Nouvelle partie (effacer et recommencer)</button>
   </div>
   <p id="msg"></p>
   <div class="carte">
@@ -44,7 +45,7 @@ import { mmss } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
-const P = (q.get("p") || "").replace(/[^a-z0-9]/gi, "");
+let P = (q.get("p") || "").replace(/[^a-z0-9]/gi, "");
 const K = q.get("k") || "";
 let meta = {}, equipes = {}, joueurs = {};
 
@@ -59,6 +60,10 @@ $("b-pause").onclick = () => envoyer("pause");
 $("b-reprendre").onclick = () => envoyer("reprendre");
 $("b-terminer").onclick = () => envoyer("terminer");
 $("b-suivante").onclick = () => envoyer("suivante");
+$("b-nouvelle").onclick = () => {
+  if (!confirm("Effacer la partie en cours et en préparer une nouvelle ? Mêmes questions et mêmes réglages ; les joueurs devront remonter à bord (les QR codes des tables ne changent pas).")) return;
+  fb.push(r(`parties/${P}/cmd`), { k: K, a: "nouvelle", t: Date.now() }).catch((e) => { $("msg").textContent = "Commande refusée : " + e.message; });
+};
 
 function maj() {
   const s = meta.statut;
@@ -80,8 +85,7 @@ function maj() {
   }));
 }
 
-if (!P || !K) { $("etat").textContent = "Lien incomplet : scannez le QR code de la télécommande sur le grand écran."; }
-else {
+function suivre() {
   fb.onValue(r(`parties/${P}/meta`), (s) => { meta = s.val() || {}; maj(); });
   fb.onValue(r(`parties/${P}/equipes`), (s) => { equipes = s.val() || {}; maj(); });
   fb.onValue(r(`parties/${P}/joueurs`), (s) => { joueurs = s.val() || {}; maj(); });
@@ -89,6 +93,17 @@ else {
     $("chrono").textContent = meta.statut === "en_cours" ? mmss(meta.finPrevue - Date.now())
       : meta.statut === "pause" ? mmss(meta.restantMs) : "";
   }, 500);
+}
+
+if (!K) $("etat").textContent = "Lien incomplet : scannez le QR code de la télécommande sur le grand écran.";
+else if (P) suivre();
+else {
+  // Adresse fixe : suivre la partie en cours ; recharger quand une nouvelle partie est ouverte.
+  fb.onValue(r("parties/courante"), (s) => {
+    const p = String(s.val()?.p || "").replace(/[^a-z0-9]/gi, "");
+    if (!P) { if (p) { P = p; suivre(); } else $("etat").textContent = "Aucune partie ouverte sur le grand écran."; }
+    else if (p && p !== P) location.reload();
+  });
 }
 </script>
 </body>

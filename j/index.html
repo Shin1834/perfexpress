@@ -40,7 +40,8 @@
   .voile .titre { font-size: 1.1rem; line-height: 1.8; }
 
   /* Bandeaux d'effets, place, entraide */
-  .bandeau-fx { border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2a1d10; border: 2px solid var(--accent); }
+  /* Toujours au-dessus des effets (brouillard, nuit, voiles) : le joueur voit en permanence ce qu'il subit. */
+  .bandeau-fx { position: relative; z-index: 8; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2a1d10; border: 2px solid var(--accent); }
   .bandeau-fx.bonus { background: #10281c; border-color: var(--ok); }
   .bandeau-fx.malus { background: #2a1014; border-color: var(--ko); }
   .bandeau-fx .nom-fx { font-family: var(--police-titre); font-size: .72rem; line-height: 1.6; }

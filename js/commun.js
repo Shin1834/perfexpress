@@ -70,7 +70,7 @@ export function melanger(t) {
  */
 export function signal(nbOk, seuil) {
   const reste = seuil - nbOk;
-  if (reste <= 1) return { nom: "Avertissement", feux: ["jaune"], message: "Ta bonne réponse donne la voie libre !" };
+  if (reste <= 1) return { nom: "Avertissement", feux: ["jaune"], message: "Votre bonne réponse permet de franchir le prochain signal !" };
   if (reste === 2) return { nom: "Sémaphore", feux: ["rouge"], message: "" };
   if (reste === 3) return { nom: "Carré", feux: ["rouge", "rouge"], message: "" };
   return { nom: "Signal éteint", feux: [], message: "" };

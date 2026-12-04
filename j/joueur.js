@@ -8,8 +8,9 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const P = (params.get("p") || "").replace(/[^a-z0-9]/gi, "");
-const E = Number(params.get("e"));
+let P = (params.get("p") || "").replace(/[^a-z0-9]/gi, "");
+const FIXE = !P; // QR code fixe de la table : la partie en cours est lue dans la base
+const E = params.has("e") ? Number(params.get("e")) : NaN;
 const BLOCAGE_FAUX = 5000;    // mauvaise réponse : lire l'explication avant de continuer
 const AFFICHAGE_JUSTE = 1200; // bonne réponse : passage automatique
 const EFFET_REDUIT_MS = 4000; // effets réduits : un malus visuel devient une simple attente
@@ -41,17 +42,33 @@ function nomEquipe(i) { const x = EQUIPES[i]; return x ? `${x.forme} Équipe ${x
 function vitesse(couleur) { if (!reduits) traitsVitesse(couleur); }
 $("flamme-ico").innerHTML = flammeHTML();
 
-if (!P || !Number.isInteger(E) || E < 0 || E > 5) {
+function message(titre, texte) {
   montrer("e-lien");
-} else {
+  $("e-lien").querySelector("h2").textContent = titre;
+  $("e-lien").querySelector("p").textContent = texte;
+}
+
+if (!Number.isInteger(E) || E < 0 || E > 5) {
+  montrer("e-lien");
+} else if (!FIXE) {
   init();
+} else {
+  // Adresse fixe : rejoindre la partie en cours ; recharger la page quand l'animateur en ouvre une nouvelle.
+  fb.onValue(r("parties/courante"), (s) => {
+    const p = String(s.val()?.p || "").replace(/[^a-z0-9]/gi, "");
+    if (!P) {
+      if (p) { P = p; init(); }
+      else message("En attente de la partie", "Aucune partie n'est ouverte pour l'instant. Gardez cette page ouverte : elle se connectera toute seule dès que l'animateur aura préparé la partie.");
+    } else if (p && p !== P) location.reload();
+  });
 }
 
 async function init() {
   const snap = await fb.get(r(`parties/${P}/equipes/${E}`));
   if (!snap.exists()) {
-    montrer("e-lien");
-    $("e-lien").querySelector("p").textContent = "Cette partie n'existe plus. Scannez le QR code affiché pour la partie en cours.";
+    const x = EQUIPES[E];
+    if (FIXE) message("Équipe absente de cette partie", `L'équipe ${x ? x.nom : ""} ne joue pas dans cette partie. Gardez cette page ouverte : elle se connectera toute seule à la prochaine partie.`);
+    else message("Partie terminée", "Cette partie n'existe plus. Scannez le QR code de votre table.");
     return;
   }
   equipe = snap.val();
@@ -213,7 +230,7 @@ function afficherRetour(v) {
   const t = $("retour-titre");
   t.textContent = v.juste ? "✓ Bonne réponse" : "✗ Ce n'était pas ça";
   t.className = v.juste ? "juste" : "faux";
-  $("retour-voie").textContent = v.voieLibre ? "🟢 Voie libre : la question est acquise, votre train avance d'une gare !" : "";
+  $("retour-voie").textContent = v.voieLibre ? "🟢 Signal franchi : la question est acquise, votre train avance d'une gare !" : "";
   $("retour-explication").textContent = v.explication || "";
   $("e-retour").classList.remove("cache");
   $("choix-cartes").classList.add("cache");
@@ -561,14 +578,15 @@ function phare() {
   n.classList.toggle("cache", !on);
   if (on) {
     const s = (t - x.debut) / 1000;
-    // Balayage de haut en bas puis de bas en haut (3 s par passage), du haut de l'écran
+    // Balayage de haut en bas puis de bas en haut (3 s par passage), du haut de la question
     // jusqu'à la dernière proposition : chaque passage éclaire la question puis les réponses.
     const rq = $("e-question").getBoundingClientRect();
+    const haut = Math.max(20, rq.height ? rq.top : 20);
     const bas = Math.min(innerHeight - 70, rq.height ? rq.bottom : innerHeight);
     const phase = (s % 6) / 3;
     const k = phase < 1 ? phase : 2 - phase;
     n.style.setProperty("--x", `${(innerWidth * (0.5 + 0.06 * Math.sin(s * 2.3))).toFixed(0)}px`);
-    n.style.setProperty("--y", `${(20 + (bas - 20) * k).toFixed(0)}px`);
+    n.style.setProperty("--y", `${(haut + (bas - haut) * k).toFixed(0)}px`);
   }
   requestAnimationFrame(phare);
 }

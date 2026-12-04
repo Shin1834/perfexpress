@@ -4,7 +4,7 @@
 import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
-  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte
+  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte, lire, ecrire
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -100,7 +100,7 @@ async function creerPartie() {
   S.dureeMs = Math.round(Math.max(1, Number($("duree").value)) * 60000);
   S.seuilMax = Math.max(1, Number($("seuil-max").value));
   S.p = idAleatoire(10);
-  S.cle = idAleatoire(12);
+  S.cle = cleAnimateur();
   S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({
     i, ...e, actif: false, restantes: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
     tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1
@@ -113,12 +113,61 @@ async function creerPartie() {
     $("erreur").textContent = "Création refusée par la base : " + e.message;
     return;
   }
+  // Partie en cours : c'est elle que rejoignent les QR codes fixes des tables et la télécommande.
+  await fb.set(r("parties/courante"), { p: S.p, t: maintenant() });
   S.statut = "accueil";
   ecouter();
   afficherAccueil();
 }
 
-function urlJoueur(i) { return `${RACINE}j/?p=${S.p}&e=${i}`; }
+/**
+ * Nouvelle partie (télécommande ou bouton) : mêmes questions et mêmes réglages.
+ * La banque est gardée dans la mémoire de cet onglet (sessionStorage : cet ordinateur seulement),
+ * la page est rechargée pour repartir d'un état propre, puis la partie précédente est effacée de la base.
+ */
+function nouvellePartie() {
+  if (!S.lignes) return;
+  try {
+    sessionStorage.setItem("pfx-relance", JSON.stringify({
+      lignes: S.lignes, docsActifs: [...(S.docsActifs || [])], docsConnus: !!S.docsConnus, ancienne: S.p,
+      reglages: { tri: $("inclure-tri").checked, equipes: $("nb-equipes").value, manches: $("nb-manches").value, duree: $("duree").value, seuil: $("seuil-max").value }
+    }));
+  } catch { alert("Impossible de garder la banque en mémoire : rechargez la page et le fichier Excel."); return; }
+  location.reload();
+}
+$("nouvelle-accueil").addEventListener("click", () => { if (confirm("Vider la liste des téléphones et recommencer l'accueil (mêmes questions, mêmes réglages) ?")) nouvellePartie(); });
+$("nouvelle").addEventListener("click", () => { if (confirm("Effacer cette partie et en préparer une nouvelle (mêmes questions, mêmes réglages) ?")) nouvellePartie(); });
+
+// Au chargement : reprise après « Nouvelle partie ».
+(async () => {
+  const brut = sessionStorage.getItem("pfx-relance");
+  if (!brut) return;
+  sessionStorage.removeItem("pfx-relance");
+  const x = JSON.parse(brut);
+  S.lignes = x.lignes;
+  S.docsActifs = new Set(x.docsActifs);
+  S.docsConnus = x.docsConnus;
+  $("inclure-tri").checked = x.reglages.tri;
+  $("nb-equipes").value = x.reglages.equipes;
+  $("nb-manches").value = x.reglages.manches;
+  $("duree").value = x.reglages.duree;
+  $("seuil-max").value = x.reglages.seuil;
+  filtrerBanque();
+  if (!S.banque.length) return;
+  await creerPartie();
+  if (x.ancienne && x.ancienne !== S.p) fb.remove(r(`parties/${x.ancienne}`));
+  // Le son du grand écran se réactive au premier clic (règle des navigateurs).
+  document.addEventListener("pointerdown", debloquerSon, { once: true });
+})();
+
+/** Adresse FIXE d'une équipe (QR code imprimé sur la table) : le téléphone lit la partie en cours dans la base. */
+function urlJoueur(i) { return `${RACINE}j/?e=${i}`; }
+/** Clé de la télécommande, fixe pour cet ordinateur (le QR code de la télécommande ne change pas). */
+function cleAnimateur() {
+  let k = lire("pfx-cle-animateur");
+  if (!k) { k = idAleatoire(12); ecrire("pfx-cle-animateur", k); }
+  return k;
+}
 
 function afficherAccueil() {
   $("config").classList.add("cache");
@@ -139,7 +188,7 @@ function afficherAccueil() {
     g.append(c);
   });
   $("qr-telecommande").replaceChildren();
-  new QRCode($("qr-telecommande"), { text: `${RACINE}telecommande/?p=${S.p}&k=${S.cle}`, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.L });
+  new QRCode($("qr-telecommande"), { text: `${RACINE}telecommande/?k=${S.cle}`, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.L });
   majAccueil();
 }
 
@@ -196,6 +245,7 @@ function ecouter() {
     else if (c.a === "reprendre") reprendre();
     else if (c.a === "suivante") mancheSuivante();
     else if (c.a === "terminer") terminer("Partie arrêtée par l'animateur");
+    else if (c.a === "nouvelle") nouvellePartie();
   });
 }
 
@@ -741,22 +791,79 @@ function majPistes() {
 }
 
 // ---------------------------------------------------------------- 9 bis. Trains : wagons, coucou, malus encaissés
+/*
+ * Sprites en pixel art (dessins originaux), un caractère = un pixel :
+ * k contour, c couleur de l'équipe, s ombre, w fenêtre éclairée, g gris, p passager.
+ */
+const SPRITE_WAGON = [
+  ".kkkkkkkkkkkkkkkk.",
+  "kcccccccccccccccck",
+  "kcwwwwccccccwwwwck",
+  "kcwwwwccccccwwwwck",
+  "kcwwwwccccccwwwwck",
+  "kcwwwwccccccwwwwck",
+  "kcccccccccccccccck",
+  "kssssssssssssssssk",
+  ".kkkkkkkkkkkkkkkk.",
+  "..rrr........rrr..",
+  "..rgr........rgr..",
+  "...r..........r..."
+];
+const SPRITE_LOCO = [
+  "kkkkkkkkkk.....kkk....",
+  "kcccccccck.....kgk....",
+  "kcwwwwwcck.....kgk....",
+  "kcwwwwwcckkkkkkkkkkkk.",
+  "kcwwwwwccccccccccccckw",
+  "kccccccccccccccccccck.",
+  "kccccccccccccccccccck.",
+  "kssssssssssssssssssssk",
+  ".kkkkkkkkkkkkkkkkkkk..",
+  "..rrr....rrr....rrr...",
+  "..rgr....rgr....rgr...",
+  "...r......r......r...."
+];
+// Passager dans la fenêtre de gauche, et son bras en deux positions (coucou), au-dessus du toit.
+const SPRITE_PASSAGER = { tete: [[3, 2], [4, 2], [3, 3], [4, 3]], corps: [[2, 4], [3, 4], [4, 4], [5, 4], [2, 5], [3, 5], [4, 5], [5, 5]],
+  brasA: [[6, 4], [6, 3], [7, 2], [7, 1], [7, 0], [8, -1]], mainA: [[8, -2], [9, -2], [8, -3]],
+  brasB: [[6, 4], [6, 3], [6, 2], [6, 1], [6, 0], [6, -1]], mainB: [[5, -2], [6, -2], [6, -3]] };
+const COULEURS = { k: "#1a1d24", c: "currentColor", w: "#fff3b8", g: "#d5dbe5", r: "#6b7280", p: "#3b2f27", h: "#f2c98a" };
+
+function pixels(liste, couleur) { return liste.map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${couleur}"/>`).join(""); }
+function spriteSVG(lignes, extra = "", haut = 0) {
+  const l = lignes[0].length, h = lignes.length;
+  let r = "";
+  lignes.forEach((ligne, y) => {
+    for (let x = 0; x < l;) {
+      const ch = ligne[x];
+      let n = 1;
+      while (x + n < l && ligne[x + n] === ch) n++;
+      if (ch === "s") r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="currentColor"/><rect x="${x}" y="${y}" width="${n}" height="1" fill="#000" fill-opacity=".35"/>`;
+      else if (COULEURS[ch]) r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${COULEURS[ch]}"/>`;
+      x += n;
+    }
+  });
+  return `<svg viewBox="0 ${-haut} ${l} ${h + haut}" style="width:calc(${l} * var(--px));height:calc(${h + haut} * var(--px))" shape-rendering="crispEdges">${r}${extra}</svg>`;
+}
 function wagonEl(passager = false) {
   const w = document.createElement("span");
   w.className = "wagon";
-  w.innerHTML = '<i class="fenetre"></i><i class="fenetre"></i>';
-  if (passager) w.firstChild.innerHTML = '<b class="passager"><u></u></b>';
+  w.innerHTML = passager
+    ? spriteSVG(SPRITE_WAGON, pixels(SPRITE_PASSAGER.corps, COULEURS.p) + pixels(SPRITE_PASSAGER.tete, COULEURS.h)
+      + `<g class="bras-a">${pixels(SPRITE_PASSAGER.brasA, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainA, COULEURS.h)}</g>`
+      + `<g class="bras-b">${pixels(SPRITE_PASSAGER.brasB, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainB, COULEURS.h)}</g>`, 4)
+    : spriteSVG(SPRITE_WAGON);
   return w;
 }
 /** Train : n wagons (un par téléphone) puis la locomotive, en tête à droite. */
 function convoiEl(couleur, n) {
   const c = document.createElement("div");
   c.className = "convoi";
-  c.style.setProperty("--c", couleur);
+  c.style.color = couleur;
   for (let k = 0; k < n; k++) c.append(wagonEl());
   const l = document.createElement("span");
   l.className = "loco";
-  l.innerHTML = '<i class="cabine"></i>';
+  l.innerHTML = spriteSVG(SPRITE_LOCO);
   c.append(l);
   return c;
 }
@@ -774,6 +881,7 @@ function majQuai(c, e, m) {
     w.dataset.id = J.id;
     w.classList.add("arrivee", "coucou");
     conv.prepend(w);
+    quai.querySelectorAll(".bulle").forEach((x) => x.remove()); // une seule bulle à la fois
     const b = document.createElement("span");
     b.className = "bulle";
     b.textContent = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
@@ -782,7 +890,8 @@ function majQuai(c, e, m) {
     son("juste");
   }
   const n = conv.querySelectorAll(".wagon").length;
-  quai.style.fontSize = `${Math.max(7, Math.min(24, 250 / (n * 2.9 + 3.5))).toFixed(1)}px`;
+  // Taille d'un pixel : le plus gros possible tant que le train tient dans la carte (pixels entiers, rendu net).
+  quai.style.setProperty("--px", `${Math.max(1, Math.min(5, Math.floor(250 / (n * 19 + 22))))}px`);
 }
 
 function piste(i) { return document.querySelector(`.piste[data-equipe="${i}"]`); }
