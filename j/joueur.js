@@ -178,7 +178,7 @@ function rejoindre(id) {
 }
 
 // ---------------------------------------------------------------- Questions
-function afficherQuestion(q) {
+function afficherQuestion(q, reaffiche = false) {
   affichee = q;
   enReserve = null;
   jetonProps++;
@@ -207,18 +207,24 @@ function afficherQuestion(q) {
     return b;
   });
   zone.replaceChildren(...boutons);
-  // LTV : propositions une par seconde (1 s, 2 s, 3 s, 4 s) ; R30 : une à une toutes les 1,5 s ; cumulables.
+  /*
+   * Nouvelle question : la question seule pendant 1 s (temps de lecture), puis les 4 propositions
+   * arrivent l'une après l'autre (0,15 s d'écart). Pas d'introduction quand la même question est réaffichée.
+   * LTV : une proposition par seconde en plus ; R30 : une toutes les 1,5 s ; cumulables.
+   */
+  const intro = reaffiche ? 0 : INTRO_Q;
   const ltv = actif("equipe:E6") ? LTV_PAS : 0;
-  const pas = ralentir ? R30_PAS : 0;
+  const pas = (ralentir ? R30_PAS : 0) + (reaffiche ? 0 : PAS_PROP);
   ralentir = false;
-  if (ltv || pas) {
+  if (intro || ltv || pas) {
     const jeton = jetonProps;
     boutons.forEach((b, k) => {
       b.classList.add("masque");
-      setTimeout(() => { if (jeton === jetonProps) b.classList.remove("masque"); }, ltv * (k + 1) + k * pas);
+      setTimeout(() => { if (jeton === jetonProps) b.classList.remove("masque"); b.classList.add("entre"); }, intro + ltv * (k + 1) + k * pas);
     });
   }
 }
+const INTRO_Q = 1000, PAS_PROP = 150;
 
 function repondre(k, bouton) {
   if (attendRetour || retourVisible || !affichee || statut !== "en_cours" || bouton.classList.contains("masque")) return;
@@ -384,11 +390,11 @@ function ajouterEffet(cle, code, dureeMs, de) {
     // Appliqué à la question affichée si elle n'a pas encore reçu de réponse, sinon à la suivante.
     ralentir = true;
     if (choix) ralentirCartes(0, R30_PAS_CARTES);
-    else if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee);
+    else if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee, true);
   }, avert);
   if (code === "E6") setTimeout(() => {
     if (choix) ralentirCartes(LTV_PAS, LTV_PAS);
-    else if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee);
+    else if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee, true);
   }, avert);
   if (code === "M1" && !reduit) x.nuages = true;
 }
@@ -558,8 +564,38 @@ function remplirBandeau(el, classe, titre, detail, part) {
   if (part === null) j.remove(); else j.firstChild.style.width = `${Math.max(0, part * 100)}%`;
 }
 
+/**
+ * Réponse décisive : tous les coéquipiers ont atteint le palier et il ne manque à ce téléphone
+ * qu'une bonne réponse. La question en cours peut remplir la flamme : traits de vitesse verticaux.
+ */
+function reponseDecisive() {
+  if (statut !== "en_cours" || !affichee || affichee.attente || affichee.frein || attendRetour || retourVisible) return false;
+  if ($("e-question").classList.contains("cache") || !equipe) return false;
+  const k = equipe.palier || 0, p = paliers()[k];
+  if (p === undefined || !(equipe.flammeT >= 1)) return false;
+  return score - base === p - 1 && (equipe.flammeN || 0) === equipe.flammeT - 1;
+}
+function majDecisive() {
+  const on = reponseDecisive();
+  document.body.classList.toggle("decisif", on);
+  const z = $("traits-v");
+  if (on && !z.childElementCount) {
+    // Traits le long des deux bords, pour ne pas gêner la lecture.
+    for (let k = 0; k < 16; k++) {
+      const i = document.createElement("i");
+      const gauche = k % 2 === 0;
+      i.style.left = `${gauche ? Math.random() * 9 : 91 + Math.random() * 8}vw`;
+      i.style.height = `${12 + Math.random() * 16}vh`;
+      i.style.animationDelay = `${(-Math.random() * 0.8).toFixed(2)}s`;
+      i.style.animationDuration = `${(0.45 + Math.random() * 0.35).toFixed(2)}s`;
+      z.append(i);
+    }
+  } else if (!on && z.childElementCount) z.replaceChildren();
+}
+
 function tic() {
   const t = maintenant();
+  majDecisive();
   for (const [cle, x] of effets) if (t >= x.fin) { effets.delete(cle); if (x.code === "M1") $("nuages").replaceChildren(); }
 
   // Voile bloquant : avertissement, puis effet bloquant (FU, MV, Arrêt absolu, ITC, effets réduits).
@@ -578,9 +614,11 @@ function tic() {
   voile.className = "voile";
   if (avert) {
     voile.classList.add("avert");
-    $("ve-titre").textContent = "⚠ AVERTISSEMENT";
-    $("ve-texte").textContent = `${CARTES[avert.code].nom.toUpperCase()} en approche : répondez vite !`;
-    $("ve-de").textContent = origine(avert.de);
+    // Titre seul (trop court pour lire davantage) : le détail s'affiche quand l'effet frappe.
+    const C = CARTES[avert.code];
+    $("ve-titre").textContent = `⚠ ${(C.sigle || C.nom).toUpperCase()} EN APPROCHE`;
+    $("ve-texte").textContent = "";
+    $("ve-de").textContent = "";
     $("ve-jauge").style.width = `${Math.max(0, (avert.debut - t) / AVERTISSEMENT_MS) * 100}%`; // compte à rebours avant impact
   } else if (bloq) {
     const C = CARTES[bloq.code];

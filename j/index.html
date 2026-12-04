@@ -161,6 +161,17 @@
   .reduits .compte span, .reduits .flamme-ico.attise { animation: none; }
   #b-flamme { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
   #q-props button.masque { visibility: hidden; }
+  /* Arrivée des propositions, l'une après l'autre */
+  #q-props button.entre { animation: prop-entre .18s ease-out; }
+  @keyframes prop-entre { from { opacity: 0; transform: translateX(28px); } }
+  /* Réponse décisive pour la flamme : traits de vitesse verticaux sur les bords, cadres dorés, message */
+  #traits-v { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; display: none; }
+  body.decisif #traits-v { display: block; }
+  #traits-v i { position: absolute; top: -30vh; width: 3px; background: linear-gradient(transparent, var(--jaune)); opacity: .8; animation: trait-v .6s linear infinite; }
+  @keyframes trait-v { to { transform: translateY(140vh); } }
+  #decisif-msg { display: none; font-family: var(--police-titre); font-size: .62rem; line-height: 1.6; color: var(--jaune); text-align: center; margin: 2px 0 4px; }
+  body.decisif #decisif-msg { display: block; }
+  body.decisif #q-props button { --cadre: var(--jaune); }
   #reglages { font-size: .8rem; color: var(--doux); background: none; padding: 4px 0; text-decoration: underline; }
 </style>
 </head>
@@ -208,6 +219,7 @@
   <!-- Question -->
   <section id="e-question" class="ecran cache">
     <div id="q-entete"><span id="q-signal" class="signal"></span><span id="q-signal-msg"></span></div>
+    <div id="decisif-msg">🔥 CETTE RÉPONSE PEUT REMPLIR LA FLAMME !</div>
     <div id="q-texte"></div>
     <div id="q-props"></div>
     <div id="e-retour" class="cache">
@@ -241,6 +253,7 @@
 </main>
 
 <div id="annonce"></div>
+<div id="traits-v"></div>
 <div id="nuages"></div>
 <div id="nuit" class="cache"><p><b>MV · MARCHE À VUE</b>Un phare balaie la voie : touchez la bonne réponse quand vous la voyez.</p></div>
 <div id="compte" class="compte cache"></div>

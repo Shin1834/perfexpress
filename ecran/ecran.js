@@ -710,8 +710,10 @@ function offrirCarte(J, exclus = []) {
   // Secours n'a de sens qu'avec au moins un coéquipier.
   const seul = membres(S.equipes[J.equipe]).length < 2;
   const permis = BONUS.filter((c) => !exclus.includes(c) && !(c === "B6" && seul));
+  // Arrêt absolu seulement s'il existe une équipe adverse d'au moins 2 téléphones (sinon personne ne peut libérer).
+  const malusPermis = MALUS.filter((c) => c !== "CF" || ciblesArret(S.equipes[J.equipe]).length > 0);
   const tirerBonus = (exclu) => { const l = permis.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => (CARTES[c].poids || 1) * poidsVariete(J, c))); };
-  const tirerMalus = (exclu) => { const l = MALUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => poidsVariete(J, c))); };
+  const tirerMalus = (exclu) => { const l = malusPermis.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => poidsVariete(J, c))); };
   const cartes = [tirerBonus([])];
   cartes.push(tirerMalus(cartes));
   cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) : tirerMalus(cartes));
@@ -779,10 +781,17 @@ function secoursPret(V) {
  * Malus individuel : équipe visée tirée automatiquement dans la moitié haute du classement ;
  * dans cette équipe, téléphone en ligne sans effet en cours et le moins visé jusqu'ici.
  */
+/** Équipes que l'Arrêt absolu peut viser : au moins 2 téléphones (un coéquipier peut libérer), moitié haute d'abord. */
+function ciblesArret(E) {
+  const ok = (x) => x !== E && membres(x).length >= 2;
+  const haut = adversairesDeTete(E).filter(ok);
+  return haut.length ? haut : rangs().filter(ok);
+}
+
 function jouerMalus(J, code) {
   const E = S.equipes[J.equipe];
   const t = maintenant();
-  for (const C of melanger(adversairesDeTete(E))) {
+  for (const C of melanger(code === "CF" ? ciblesArret(E) : adversairesDeTete(E))) {
     const cibles = Object.values(S.joueurs).filter((x) => x.equipe === C.i && x.enLigne && x.fxFin < t);
     if (!cibles.length) continue;
     const min = Math.min(...cibles.map((x) => x.malus));
@@ -905,7 +914,9 @@ function majAide(E) {
 
 function lancerVote(E) {
   E.votesEnAttente--;
-  const sansLtv = ["E1", "E2", "E5", "E7"];
+  // Travaux sur la voie jamais proposé à l'équipe en tête (décision du 04/12 : la carte semble la viser elle-même).
+  rangs();
+  const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !(c === "E5" && E.rang === 1));
   // Rattrapage : pour une équipe de la moitié basse, l'une des 3 cartes est toujours la LTV.
   const cartes = estMoitieBasse(E) ? ["E6", ...melanger(sansLtv).slice(0, 2)] : melanger(sansLtv).slice(0, 3);
   E.efxN++;
@@ -1010,7 +1021,7 @@ function jouerCarteEquipe(E, code) {
   majPistes();
 }
 
-if (location.hostname === "localhost") window.__test = { jouerMalus, jouerBonus, jouerCarteEquipe, lancerVote };
+if (location.hostname === "localhost") window.__test = { jouerMalus, jouerBonus, jouerCarteEquipe, lancerVote, offrirCarte };
 
 // ---------------------------------------------------------------- 9. Affichage de la course
 function etiquette(J) {
