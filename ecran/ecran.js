@@ -428,7 +428,12 @@ function mancheSuivante() {
   }
   for (const E of S.equipes) {
     E.palier = 0; E.votesEnAttente = 0; E.gares = 0;
-    E.restantes = new Set(); E.ok = {}; E.extra = {};
+    // Décision du 03/12 : les questions manquées par l'équipe et non acquises reviennent en priorité
+    // (au plus la moitié de la réserve), avec un compteur de bonnes réponses remis à zéro.
+    const equipiers = Object.values(S.joueurs).filter((j) => j.equipe === E.i);
+    const reprises = [...E.restantes].filter((q) => equipiers.some((j) => j.rates.has(q))).slice(0, Math.ceil((E.fenetre || 0) / 2));
+    E.restantes = new Set(reprises); E.ok = {}; E.extra = {};
+    reprises.forEach((q) => { E.ok[q] = new Set(); E.extra[q] = 0; });
     if (E.actif) { alimenter(E); majAide(E); }
   }
   ecrireEquipes();
