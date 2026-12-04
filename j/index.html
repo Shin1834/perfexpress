@@ -42,6 +42,10 @@
       100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
       6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)); }
   #q-props button:active:not(:disabled), .cartes button:active:not(:disabled) { transform: translateY(2px); }
+  /* Repère d'équipe (04/12) : cadres à la couleur de l'équipe, fond légèrement teinté ; le texte reste blanc sur fond sombre. */
+  #q-texte { padding: 10px 12px; background: var(--carte); box-shadow: inset 4px 0 0 0 var(--eq, #56617a), inset 0 0 0 2px var(--eq, #56617a);
+    background: color-mix(in srgb, var(--eq, #56617a) 10%, var(--carte)); }
+  #q-props button { --cadre: var(--eq, #56617a); background: color-mix(in srgb, var(--eq, #56617a) 16%, var(--carte2)); }
   #q-props button.choisi { --cadre: var(--texte); }
   #q-props button.bonne { background: #1f5a3c; --cadre: var(--ok); }
   #q-props button.fausse { background: #5a1f24; --cadre: var(--ko); }

@@ -84,6 +84,7 @@ async function init() {
   const b = $("badge");
   b.textContent = `${equipe.forme} Équipe ${equipe.nom}`;
   b.style.background = equipe.couleur;
+  document.body.style.setProperty("--eq", (EQUIPES[E] || equipe).couleur); // repère d'équipe : cadres des questions
   const memo = lire(`pfx-${P}-${E}`);
   if (memo) rejoindre(memo); else montrer("e-inscription");
 }
