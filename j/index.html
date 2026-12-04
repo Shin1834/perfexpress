@@ -15,7 +15,13 @@
   #entete .titre { font-size: .8rem; }
   #badge { font-size: .9rem; }
   #barre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: .9rem; margin-bottom: 10px; }
-  #b-rang { font-weight: 700; color: var(--accent); }
+  #b-rang { flex: 1 0 100%; display: flex; align-items: flex-end; justify-content: center; gap: 6px; line-height: 0; }
+  #b-rang:empty { display: none; }
+  .loco-rang { --px: 1.8px; display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: .8; }
+  .loco-rang svg { display: block; }
+  .loco-rang .lr-forme { font-size: .7rem; line-height: 1; }
+  .loco-rang.moi { --px: 2.4px; opacity: 1; filter: drop-shadow(0 0 3px currentColor); }
+  .lr-fin { font-size: 1.1rem; line-height: 1; align-self: center; }
   .ecran { animation: entree .2s ease-out; }
   @keyframes entree { from { opacity: 0; transform: translateY(6px); } }
   @media (prefers-reduced-motion: reduce) { .ecran { animation: none; } }

@@ -426,7 +426,7 @@ function mancheSuivante() {
     fb.update(r(`parties/${S.p}/joueurs/${id}`), { score: 0, base: 0 });
   }
   for (const E of S.equipes) {
-    E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.retrait = 0; E.compte = {};
+    E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.retrait = 0; E.compte = {}; E.ptsVus = 0; E.depuis = 0;
     // Décision du 03/12 : les questions manquées par l'équipe et non acquises reviennent en priorité
     // (au plus la moitié de la réserve), avec un compteur de bonnes réponses remis à zéro.
     const equipiers = Object.values(S.joueurs).filter((j) => j.equipe === E.i);
@@ -522,15 +522,22 @@ function alimenter(E) {
 function points(E) { return E.actif && E.nbTel ? Math.max(0, (E.gares * E.seuil) / E.nbTel - (E.retrait || 0)) : 0; }
 
 function classement() {
-  return S.equipes.filter((e) => e.actif)
-    .map((e) => ({ e: e.i, nom: e.nom, forme: e.forme, couleur: e.couleur, gares: e.gares, points: Math.round(points(e) * 10) / 10 }))
-    .sort((a, b) => b.points - a.points);
+  return rangs().map((e) => ({ e: e.i, nom: e.nom, forme: e.forme, couleur: e.couleur, gares: e.gares, points: Math.round(points(e) * 10) / 10 }));
 }
 
-/** Équipes actives triées par points, avec leur rang (ex æquo = même rang). */
+/**
+ * Équipes actives triées par points. À égalité, l'équipe qui a atteint ce total la première est devant
+ * (décision du 04/12) ; `e.depuis` = moment où son total a changé pour la dernière fois.
+ * e.ordre = place affichée (1 à n, sans ex æquo) ; e.rang = rang des règles de cartes (ex æquo = même rang).
+ */
 function rangs() {
-  const t = S.equipes.filter((e) => e.actif).sort((a, b) => points(b) - points(a));
-  t.forEach((e, k) => { e.rang = k > 0 && points(e) === points(t[k - 1]) ? t[k - 1].rang : k + 1; });
+  const t0 = maintenant();
+  for (const e of S.equipes) {
+    const p = Math.round(points(e) * 10);
+    if (p !== e.ptsVus) { e.ptsVus = p; e.depuis = t0; }
+  }
+  const t = S.equipes.filter((e) => e.actif).sort((a, b) => points(b) - points(a) || (a.depuis || 0) - (b.depuis || 0) || a.i - b.i);
+  t.forEach((e, k) => { e.rang = k > 0 && points(e) === points(t[k - 1]) ? t[k - 1].rang : k + 1; e.ordre = k + 1; });
   return t;
 }
 /** Adversaires de la moitié haute du classement (au moins le meilleur adversaire). */
@@ -560,12 +567,15 @@ function position(E) {
 }
 
 function ecrireEquipes() {
-  rangs();
+  // Ordre d'arrivée (1er à dernier) pour les locomotives affichées sur les téléphones.
+  const ordre = rangs().map((e) => e.i);
+  const cle = ordre.join(",");
+  if (cle !== S.ordreVu) { S.ordreVu = cle; fb.set(r(`parties/${S.p}/meta/ordre`), ordre); }
   const maj = {};
   for (const e of S.equipes) {
     const p = `${e.i}/`;
     maj[p + "gares"] = e.gares; maj[p + "points"] = Math.round(points(e) * 10) / 10; maj[p + "actif"] = e.actif;
-    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "flammeN"] = flammeN(e); maj[p + "flammeT"] = membres(e).length; maj[p + "rang"] = e.actif ? e.rang : null;
+    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "flammeN"] = flammeN(e); maj[p + "flammeT"] = membres(e).length; maj[p + "rang"] = e.actif ? e.rang : null; maj[p + "ordre"] = e.actif ? e.ordre : null;
   }
   fb.update(r(`parties/${S.p}/equipes`), maj);
 }

@@ -3,7 +3,7 @@ import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
   idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
-  traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE, melanger, podiumEl
+  traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE, melanger, podiumEl, spriteSVG, SPRITE_LOCO
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -151,6 +151,7 @@ function rejoindre(id) {
     if ((statut === "intermanche" || statut === "fini") && statut !== ancien) arreterEffets();
     $("voile-pause").classList.toggle("cache", statut !== "pause");
     majIntermanche();
+    majOrdre();
     if (statut === "fini") afficherFin();
   });
 
@@ -469,14 +470,13 @@ function ecouterEffets(id) {
     // Entraide et arrêt absolu d'un coéquipier
     majAide(v.aide, v.cf);
     // Place de l'équipe : annoncée si elle tient 5 s, au plus un message toutes les 10 s.
-    if (v.rang && statut !== "accueil") {
-      if (rangAffiche === null) rangAffiche = v.rang;
-      if (v.rang !== rangCandidat) { rangCandidat = v.rang; depuis = maintenant(); }
+    const place = v.ordre || v.rang;
+    if (place && statut !== "accueil") {
+      if (rangAffiche === null) rangAffiche = place;
+      if (place !== rangCandidat) { rangCandidat = place; depuis = maintenant(); }
     }
   });
   setInterval(() => {
-    const nb = meta.nbActives || 0;
-    if (rangAffiche !== null && nb > 1) $("b-rang").textContent = `Place : ${rangTexte(rangAffiche)}/${nb}`;
     if (rangCandidat === null || rangCandidat === rangAffiche || statut !== "en_cours") return;
     if (maintenant() - depuis < 5000 || maintenant() - derniereAnnonce < 10000) return;
     const monte = rangCandidat < rangAffiche;
@@ -485,6 +485,38 @@ function ecouterEffets(id) {
     annoncer(rangAffiche === 1 ? "▲ VOTRE ÉQUIPE PREND LA TÊTE !" : monte ? `▲ VOTRE ÉQUIPE PASSE ${rangTexte(rangAffiche).toUpperCase()} !` : `▼ VOTRE ÉQUIPE RECULE : ${rangTexte(rangAffiche).toUpperCase()} PLACE`, !monte);
     son(monte ? "monte" : "descend");
   }, 500);
+}
+
+/**
+ * Classement en locomotives : la dernière à gauche, la première à droite (vers le drapeau).
+ * meta.ordre = indices des équipes, de la 1re à la dernière (égalité : la plus ancienne devant).
+ */
+let ordreVu = "";
+function majOrdre() {
+  const el = $("b-rang");
+  const ordre = Array.isArray(meta.ordre) ? meta.ordre : [];
+  const montrer = ordre.length > 1 && statut !== "accueil";
+  const cle = montrer ? ordre.join(",") : "";
+  if (cle === ordreVu) return;
+  ordreVu = cle;
+  el.innerHTML = "";
+  if (!montrer) return;
+  const n = ordre.length;
+  [...ordre].reverse().forEach((i, k) => {
+    const c = EQUIPES[i];
+    if (!c) return;
+    const place = n - k;
+    const b = document.createElement("span");
+    b.className = "loco-rang" + (i === E ? " moi" : "");
+    b.style.color = c.couleur;
+    b.title = `${place === 1 ? "1re" : place + "e"} : équipe ${c.nom}`;
+    b.innerHTML = `${spriteSVG(SPRITE_LOCO)}<span class="lr-forme">${c.forme}</span>`;
+    el.append(b);
+  });
+  const fin = document.createElement("span");
+  fin.className = "lr-fin";
+  fin.textContent = "🏁";
+  el.append(fin);
 }
 
 function majAide(aide, cf) {
