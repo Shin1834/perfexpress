@@ -1046,3 +1046,13 @@ $("effacer").addEventListener("click", async () => {
   $("info-effacer").textContent = "Données de la partie effacées de la base. Rechargez la page pour une nouvelle partie.";
   $("effacer").disabled = true;
 });
+
+// ---------------------------------------------------------------- 11. Affichage des QR codes des équipes
+// Cochée pour les essais ; décochée le jour J (QR codes imprimés sur les tables). Choix mémorisé sur cet ordinateur.
+{
+  const c = $("voir-qr");
+  const appliquer = () => { $("accueil").classList.toggle("sans-qr", !c.checked); ecrire("pfx-voir-qr", c.checked ? "1" : "0"); };
+  c.checked = lire("pfx-voir-qr") !== "0";
+  c.addEventListener("change", appliquer);
+  appliquer();
+}

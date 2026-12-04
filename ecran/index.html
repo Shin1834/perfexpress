@@ -26,6 +26,10 @@
   .equipe-accueil { border-top: 8px solid; text-align: center; }
   .equipe-accueil .qr { background: #fff; padding: 10px; border-radius: 8px; display: inline-block; margin: 10px 0; }
   .equipe-accueil .url { font-size: .75rem; word-break: break-all; }
+  /* QR codes masqués (jour J : QR imprimés sur les tables) */
+  #accueil.sans-qr .equipe-accueil .qr, #accueil.sans-qr .equipe-accueil .url { display: none; }
+  .interrupteur { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .interrupteur input { width: 20px; height: 20px; }
   .equipe-accueil ul { list-style: none; padding: 0; margin: 8px 0 0; text-align: left; font-size: .9rem; max-height: 140px; overflow: auto; }
   .nb-connectes { font-size: 1.4rem; font-weight: 700; }
   #barre-accueil { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-top: 16px; flex-wrap: wrap; }
@@ -123,7 +127,8 @@
 
   <!-- 2. Accueil -->
   <section id="accueil" class="cache">
-    <p class="doux">Chaque table scanne son QR code. Un téléphone par binôme (ou par joueur seul).</p>
+    <p class="doux" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Chaque table scanne son QR code. Un téléphone par binôme (ou par joueur seul).</span>
+      <label class="interrupteur"><input type="checkbox" id="voir-qr" checked> Afficher les QR codes des équipes à l'écran</label></p>
     <div id="grille-equipes"></div>
     <div id="barre-accueil" class="carte">
       <div><span id="qr-telecommande"></span> <span class="petit doux">Télécommande de l'animateur : scannez ce code avec votre téléphone.</span></div>
