@@ -158,7 +158,8 @@
     <div class="ligne"><label for="nb-equipes">Nombre d'équipes</label><select id="nb-equipes"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
     <div class="ligne"><label for="nb-manches">Nombre de manches</label><select id="nb-manches"><option>1</option><option selected>2</option><option>3</option></select></div>
     <div class="ligne"><label for="duree">Durée d'une manche (minutes)</label><input type="number" id="duree" min="1" max="30" step="0.5" value="7.5"></div>
-    <div class="ligne"><label for="seuil-max">Bonnes réponses pour retirer une question (max.)</label><input type="number" id="seuil-max" min="1" max="6" value="4"></div>
+    <div class="ligne"><label for="seuil-max">Bonnes réponses de téléphones différents pour acquérir une question (max.)</label><input type="number" id="seuil-max" min="1" max="6" value="4"></div>
+    <div class="doux petit">Une question est acquise par l'équipe (+1 gare) quand ce nombre de téléphones différents de l'équipe y ont bien répondu. Une équipe qui a moins de téléphones que ce nombre en demande une par téléphone (ex. 1 seul téléphone : la question est acquise dès sa bonne réponse).</div>
     <button id="creer" disabled>Créer la partie</button>
     <p class="petit doux"><span class="info-cumul"></span><br><button class="second exporter-cumul">Exporter le classement cumulé des questions (CSV)</button> <button id="raz-cumul" class="second">Remettre le cumul à zéro</button></p>
     <p class="petit doux">QR codes des tables (fixes, à imprimer une fois pour toutes) : <a href="../qr/" target="_blank" style="color:var(--accent)">page d'impression</a>.</p>
