@@ -914,9 +914,10 @@ function majAide(E) {
 
 function lancerVote(E) {
   E.votesEnAttente--;
-  // Travaux sur la voie jamais proposé à l'équipe en tête (décision du 04/12 : la carte semble la viser elle-même).
+  // Travaux sur la voie et ITC jamais proposés à l'équipe en tête (décisions du 04/12 : ces cartes semblent la viser elle-même).
+  // Il lui reste Tunnel long et TGV : son vote n'a que 2 cartes.
   rangs();
-  const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !(c === "E5" && E.rang === 1));
+  const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !((c === "E5" || c === "E7") && E.rang === 1));
   // Rattrapage : pour une équipe de la moitié basse, l'une des 3 cartes est toujours la LTV.
   const cartes = estMoitieBasse(E) ? ["E6", ...melanger(sansLtv).slice(0, 2)] : melanger(sansLtv).slice(0, 3);
   E.efxN++;
