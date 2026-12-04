@@ -43,8 +43,8 @@ export const CARTES = {
   E1: { nom: "Tunnel long", type: "equipe", cible: "soi", duree: 30000, carte: "Tout le train est à l'abri des malus pendant 30 s.", subi: "Tout le train est à l'abri des malus." },
   E2: { nom: "TGV", type: "equipe", cible: "soi", duree: 30000, carte: "Pendant 30 s, chaque bonne réponse compte double.", subi: "Chaque bonne réponse compte double !" },
   E5: { nom: "Travaux sur la voie", type: "equipe", cible: "tete", duree: 4000, carte: "L'équipe la mieux classée perd 2 gares.", subi: "Votre équipe perd 2 gares." },
-  E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "30 s : les équipes de tête voient les propositions 4 s après la question.", subi: "Les propositions arrivent 4 s après la question." },
-  E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe la mieux classée est arrêtée 8 s.", subi: "Circulations interrompues." }
+  E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "30 s : chez les équipes de tête, les propositions arrivent une par seconde.", subi: "Les propositions arrivent une par seconde." },
+  E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe la mieux classée est arrêtée 8 s.", subi: "Toute votre équipe est à l'arrêt pendant 8 s : impossible de répondre. Le jeu reprend tout seul." }
 };
 export const AVERTISSEMENT_MS = 1500;
 export const CARTE_TOUTES_LES = 3;   // une carte individuelle toutes les 3 bonnes réponses

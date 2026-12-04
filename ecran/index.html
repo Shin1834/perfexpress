@@ -126,6 +126,11 @@
   #podium ol { font-size: 1.3rem; }
   #debrief li { margin-bottom: 12px; }
   #debrief .bonne { color: var(--ok); font-weight: 700; }
+  /* Bilan d'une question : pictogramme + nombre, police simple et chiffres tabulaires */
+  .bilan-q { display: flex; gap: 16px; margin: 4px 0 2px; font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  .compteur { display: inline-flex; align-items: center; gap: 6px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .compteur svg { width: 18px; height: 18px; }
+  .compteur.ok b { color: #2fbf71; } .compteur.ko b { color: #ff5a5f; }
   .deux-colonnes { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; }
   @media (max-width: 900px) { .deux-colonnes, .piste { grid-template-columns: 1fr; } }
 </style>

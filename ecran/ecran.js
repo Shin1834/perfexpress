@@ -315,7 +315,7 @@ function ecouter() {
       if (!J) {
         J = S.joueurs[id] = {
           id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null,
-          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, offre: null, offreN: 0, cf: false
+          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, offre: null, offreN: 0, cf: false, choisies: [], derniereOffre: []
         };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
         else S.prochainNum = Math.max(S.prochainNum, v.num + 1);
@@ -415,6 +415,14 @@ function mancheSuivante() {
   S.manche++;
   S.statut = "en_cours";
   S.finPrevue = maintenant() + S.dureeMs;
+  // Nouvelle manche : paliers et flamme remis à zéro, mêmes chances pour tous (les gares et points restent acquis).
+  for (const [id, J] of Object.entries(S.joueurs)) { J.base = J.score; fb.set(r(`parties/${S.p}/joueurs/${id}/base`), J.base); }
+  for (const E of S.equipes) {
+    E.palier = 0; E.votesEnAttente = 0;
+    if (E.vote) { E.vote = null; fb.remove(r(`parties/${S.p}/equipes/${E.i}/vote`)); }
+    if (E.actif) majAide(E);
+  }
+  ecrireEquipes();
   ecrireMeta({ classement: null, ratees: null });
   $("intermanche").classList.add("cache");
   $("course").classList.remove("cache");
@@ -596,13 +604,26 @@ function tirer(codes, poids) {
 const BONUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "bonus");
 const MALUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "malus");
 
+/**
+ * Variété : une carte jouée récemment par ce téléphone revient moins souvent
+ * (÷5 parmi ses 2 dernières cartes jouées, ÷2 parmi les 4 dernières), et une carte de l'offre précédente ×0,6.
+ */
+function poidsVariete(J, c) {
+  let w = 1;
+  const k = J.choisies.lastIndexOf(c);
+  if (k >= 0) w *= J.choisies.length - k <= 2 ? 0.2 : 0.5;
+  if (J.derniereOffre.includes(c)) w *= 0.6;
+  return w;
+}
+
 /** 3 cartes : 1 bonus, 1 malus, 1 au hasard (toutes différentes). */
 function offrirCarte(J) {
-  const tirerBonus = (exclu) => { const l = BONUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => CARTES[c].poids || 1)); };
-  const tirerMalus = (exclu) => { const l = MALUS.filter((c) => !exclu.includes(c)); return l[Math.floor(Math.random() * l.length)]; };
+  const tirerBonus = (exclu) => { const l = BONUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => (CARTES[c].poids || 1) * poidsVariete(J, c))); };
+  const tirerMalus = (exclu) => { const l = MALUS.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => poidsVariete(J, c))); };
   const cartes = [tirerBonus([])];
   cartes.push(tirerMalus(cartes));
   cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) : tirerMalus(cartes));
+  J.derniereOffre = cartes.slice();
   J.offreN++;
   J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 25000 };
   return { n: J.offre.n, cartes: J.offre.cartes };
@@ -613,6 +634,7 @@ function surChoixCarte(id, v) {
   if (!J || !v || !J.offre || v.n !== J.offre.n || !J.offre.cartes.includes(v.code)) return;
   if (maintenant() > J.offre.limite || S.statut === "fini") { J.offre = null; return; }
   J.offre = null;
+  J.choisies = [...J.choisies, v.code].slice(-4);
   const C = CARTES[v.code];
   if (C.type === "bonus") jouerBonus(id, v.code);
   else jouerMalus(J, v.code);
@@ -699,6 +721,8 @@ function leverArret(V) {
 }
 
 // ---------------------------------------------------------------- 8. Paliers, votes et cartes d'équipe
+/** Bonnes réponses du téléphone depuis le début de la manche : les paliers repartent de zéro à chaque manche. */
+function scoreManche(j) { return j.score - (j.base || 0); }
 function membres(E) { return Object.values(S.joueurs).filter((j) => j.equipe === E.i && j.enLigne); }
 
 function flamme(E) {
@@ -706,11 +730,11 @@ function flamme(E) {
   if (E.palier >= S.paliers.length) return 1;
   const m = membres(E);
   if (!m.length) return 0;
-  return m.filter((j) => j.score >= S.paliers[E.palier]).length / m.length;
+  return m.filter((j) => scoreManche(j) >= S.paliers[E.palier]).length / m.length;
 }
 function flammeN(E) {
   if (!E.actif || E.palier >= S.paliers.length) return membres(E).length;
-  return membres(E).filter((j) => j.score >= S.paliers[E.palier]).length;
+  return membres(E).filter((j) => scoreManche(j) >= S.paliers[E.palier]).length;
 }
 /** Traits de vitesse sur la voie d'une équipe (palier, TGV, tunnel). */
 function vitessePiste(E, couleur) {
@@ -737,10 +761,10 @@ function majAide(E) {
   let aide = null;
   const m = membres(E);
   if (E.actif && E.palier < S.paliers.length && m.length >= 2) {
-    const manquants = m.filter((j) => j.score < S.paliers[E.palier]);
+    const manquants = m.filter((j) => scoreManche(j) < S.paliers[E.palier]);
     if (manquants.length === 1) {
       const j = manquants[0];
-      aide = { id: j.id, nom: j.pseudo || `n° ${j.num}`, manque: S.paliers[E.palier] - j.score, palier: E.palier + 1 };
+      aide = { id: j.id, nom: j.pseudo || `n° ${j.num}`, manque: S.paliers[E.palier] - scoreManche(j), palier: E.palier + 1 };
     }
   }
   const cle = JSON.stringify(aide);
@@ -1098,10 +1122,29 @@ function remplirRatees(ol, liste) {
     const li = document.createElement("li");
     const q = document.createElement("div"); q.textContent = d.texte;
     const b = document.createElement("div"); b.className = "bonne"; b.textContent = "→ " + d.bonne;
-    const x = document.createElement("div"); x.className = "doux petit"; x.textContent = `${d.explication} (${d.ko} erreur(s), ${d.ok} bonne(s) réponse(s))`;
-    li.append(q, b, x);
+    const bilan = document.createElement("div"); bilan.className = "bilan-q";
+    bilan.append(compteur(d.ko, false, `${d.ko} erreur(s)`), compteur(d.ok, true, `${d.ok} bonne(s) réponse(s)`));
+    const x = document.createElement("div"); x.className = "doux petit"; x.textContent = d.explication || "";
+    li.append(q, b, bilan, x);
     return li;
   }));
+}
+
+/** Pictogrammes en pixel art (coche verte, croix rouge) suivis d'un nombre : bilan lisible d'un coup d'œil. */
+const PICTO_OK = ["......g", ".....gg", "g...gg.", "gg.gg..", ".ggg...", "..g...."];
+const PICTO_KO = ["r....r", "rr..rr", ".rrrr.", ".rrrr.", "rr..rr", "r....r"];
+function compteur(n, juste, titre) {
+  const s = document.createElement("span");
+  s.className = "compteur " + (juste ? "ok" : "ko");
+  s.title = titre;
+  const motif = juste ? PICTO_OK : PICTO_KO;
+  const couleur = juste ? "#2fbf71" : "#ff5a5f";
+  let rects = "";
+  motif.forEach((l, y) => [...l].forEach((c, x) => { if (c !== ".") rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${couleur}"/>`; }));
+  s.innerHTML = `<svg viewBox="0 0 ${motif[0].length} ${motif.length}" shape-rendering="crispEdges">${rects}</svg>`;
+  const b = document.createElement("b"); b.textContent = String(n);
+  s.append(b);
+  return s;
 }
 
 function terminer(raison) {

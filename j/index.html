@@ -53,6 +53,19 @@
   .bandeau-fx.malus { background: #2a1014; border-color: var(--ko); }
   .bandeau-fx .nom-fx { font-family: var(--police-titre); font-size: .72rem; line-height: 1.6; }
   .bandeau-fx .detail { font-size: .85rem; color: var(--doux); }
+  /* Bandeau d'effet affiché : on libère la place (barre d'infos, message du signal) pour ne jamais devoir défiler */
+  body.fx-actif #barre, body.fx-actif #q-entete { display: none; }
+  body.fx-actif .bandeau-fx, body.fx-actif #aide { padding: 6px 9px; margin-bottom: 6px; }
+  body.fx-actif .bandeau-fx .detail { font-size: .8rem; line-height: 1.3; }
+  body.serre main { padding-top: 6px; padding-bottom: 8px; }
+  body.serre #entete { margin-bottom: 6px; }
+  body.serre #q-texte { font-size: 1.05rem; margin: 4px 0 10px; }
+  body.serre #q-props { gap: 7px; }
+  body.serre #q-props button { padding: 11px 14px; font-size: .98rem; }
+  body.serre2 #entete { display: none; }
+  body.serre2 #q-texte { font-size: .95rem; margin: 2px 0 8px; }
+  body.serre2 #q-props button { padding: 9px 12px; font-size: .9rem; }
+  body.serre2 .bandeau-fx .nom-fx { font-size: .62rem; }
   .jauge { height: 5px; background: #ffffff22; border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .jauge > div { height: 100%; background: currentColor; width: 100%; }
   #aide { border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2b2410; border: 2px dashed var(--jaune); font-size: .9rem; }
@@ -92,14 +105,23 @@
   /* Effets */
   #voile-effet { z-index: 6; }
   #voile-effet .titre { color: var(--ko); }
-  #voile-effet.avert .titre { color: var(--jaune); }
-  /* Avertissement : bandeau en haut de l'écran qui laisse jouer (répondre, choisir une carte) jusqu'à l'impact. */
-  #voile-effet.avert { inset: 0 0 auto 0; display: block; padding: 0; background: none; pointer-events: none; z-index: 9; }
-  #voile-effet.avert > div { padding: 8px 12px 10px; background: #10131af2; border-bottom: 8px solid;
-    border-image: repeating-linear-gradient(-45deg, var(--jaune) 0 10px, #10131a 10px 20px) 8; }
-  #voile-effet.avert p { margin: 2px 0; }
-  #voile-effet.avert .titre { font-size: .8rem; line-height: 1.6; }
-  #voile-effet.avert .jauge { width: auto; margin: 6px 0 0; color: var(--jaune); }
+  /* Avertissement : bandeau en haut de l'écran qui laisse jouer (répondre, choisir une carte) jusqu'à l'impact.
+     Il arrive par la droite, ses bandes de signalisation défilent, puis il repart par la gauche à l'impact. */
+  .voile.avert { inset: 0 0 auto 0; display: block; padding: 0; background: none; pointer-events: none; z-index: 9; animation: avert-entre .35s ease-out; }
+  .voile.avert.sortie { animation: avert-sort .4s ease-in forwards; }
+  .voile.avert > div { position: relative; padding: 16px 12px 18px; background: #10131af2; }
+  .voile.avert > div::before, .voile.avert > div::after { content: ""; position: absolute; left: 0; right: 0; height: 8px;
+    background: repeating-linear-gradient(-45deg, var(--jaune) 0 10px, #10131a 10px 20px); background-size: 28.28px 8px; animation: avert-bandes .6s linear infinite; }
+  .voile.avert > div::before { top: 0; }
+  .voile.avert > div::after { bottom: 0; animation-direction: reverse; }
+  .voile.avert p { margin: 2px 0; }
+  .voile.avert .titre { font-size: .8rem; line-height: 1.6; color: var(--jaune); }
+  .voile.avert .jauge { width: auto; margin: 6px 0 0; color: var(--jaune); }
+  @keyframes avert-entre { from { transform: translateX(100%); } }
+  @keyframes avert-sort { to { transform: translateX(-100%); } }
+  @keyframes avert-bandes { to { background-position: 28.28px 0; } }
+  .reduits .voile.avert, .reduits .voile.avert > div::before, .reduits .voile.avert > div::after { animation: none; }
+  .reduits .voile.avert.sortie { display: none; }
   #ve-jauge { transition: width .2s linear; }
   #nuit { position: fixed; inset: 0; z-index: 7; pointer-events: none; background: radial-gradient(ellipse 75vw 85px at var(--x, 50%) var(--y, 50%), transparent 66%, rgba(0,0,0,.985) 100%); }
   #nuit p { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; padding: 0 16px; text-align: center; color: var(--jaune); font-size: .9rem; }
@@ -129,7 +151,6 @@
     <span class="titre">PERF<b>express</b></span>
     <span id="badge" class="pastille-equipe"></span>
   </div>
-  <button id="reglages" class="cache"></button>
   <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Flamme d'équipe : téléphones ayant atteint le palier"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
   <div id="aide" class="cache"></div>
   <div id="fx-equipe" class="bandeau-fx cache"></div>
@@ -148,7 +169,6 @@
     <p class="doux">Un téléphone pour deux : jouez en binôme, lisez la question ensemble avant de répondre.</p>
     <label for="pseudo">Vos prénoms ou un pseudo (facultatif)</label>
     <input id="pseudo" maxlength="24" autocomplete="off" placeholder="Ex. Julie & Marc">
-    <label style="display:flex;gap:8px;align-items:center;color:var(--texte)"><input type="checkbox" id="reduits" style="width:auto"> Effets réduits (ni animation, ni son, ni vibreur)</label>
     <button id="monter" class="gros">Monter à bord</button>
     <details style="margin-top:14px"><summary class="doux">J'ai déjà un numéro de joueur (reconnexion)</summary>
       <label for="ancien-num">Numéro affiché sur l'ancien écran</label>

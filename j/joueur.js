@@ -14,24 +14,27 @@ const E = params.has("e") ? Number(params.get("e")) : NaN;
 const BLOCAGE_FAUX = 5000;    // mauvaise réponse : lire l'explication avant de continuer
 const AFFICHAGE_JUSTE = 1200; // bonne réponse : passage automatique
 const EFFET_REDUIT_MS = 4000; // effets réduits : un malus visuel devient une simple attente
-const LTV_MS = 4000, R30_PAS = 1500, R30_PAS_CARTES = 1000;
+const LTV_PAS = 1000, R30_PAS = 1500, R30_PAS_CARTES = 1000; // LTV : une proposition par seconde (la 4e à 4 s)
 const maintenant = () => Date.now();
 
 const ECRANS = ["e-lien", "e-inscription", "e-attente", "e-question", "e-plus", "e-fin"];
 function montrer(id) { ECRANS.forEach((x) => $(x).classList.toggle("cache", x !== id)); }
 
-let monId = null, statut = "accueil", score = 0, equipe = null, meta = {};
+let monId = null, statut = "accueil", score = 0, base = 0, equipe = null, meta = {}; // base : score au début de la manche (paliers par manche)
 /** Paliers de la partie (choisis à l'accueil du grand écran), sinon valeurs par défaut. */
 function paliers() { return Array.isArray(meta.paliers) ? meta.paliers : PALIERS; }
 function majPalier() {
-  const prochain = paliers().find((p) => score < p);
-  $("b-palier").textContent = prochain ? `Palier : ${score}/${prochain}` : "Paliers : tous franchis";
+  const s = score - base;
+  const prochain = paliers().find((p) => s < p);
+  $("b-palier").textContent = prochain ? `Palier : ${s}/${prochain}` : "Paliers : tous franchis";
 }
 let affichee = null;      // question à l'écran { n, ... }
 let attendRetour = false; // réponse envoyée, correction pas encore reçue
 let retourVisible = false;
 let enReserve = null;     // question suivante reçue pendant la correction
-let reduits = lire("pfx-reduits") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Décision du 04/12 : plus d'option « effets réduits » ; tous les joueurs ont tous les effets.
+// (Le réglage « réduire les animations » du téléphone atténue seulement certaines animations CSS, sans changer le jeu.)
+const reduits = false;
 let jetonProps = 0;       // annule les apparitions différées d'une question précédente
 let ralentir = false;     // R30 en attente pour la prochaine question
 let choix = null;         // choix de carte en cours { fin, fait }
@@ -81,15 +84,12 @@ async function init() {
   const b = $("badge");
   b.textContent = `${equipe.forme} Équipe ${equipe.nom}`;
   b.style.background = equipe.couleur;
-  $("reduits").checked = reduits;
   const memo = lire(`pfx-${P}-${E}`);
   if (memo) rejoindre(memo); else montrer("e-inscription");
 }
 
-$("reduits").addEventListener("change", () => { reduits = $("reduits").checked; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
-$("reglages").addEventListener("click", () => { reduits = !reduits; ecrire("pfx-reduits", reduits ? "1" : "0"); majReglages(); });
 function majReglages() {
-  $("reglages").textContent = `Effets réduits : ${reduits ? "oui" : "non"} (toucher pour changer)`;
+
   document.body.classList.toggle("reduits", reduits);
 }
 
@@ -116,7 +116,6 @@ $("reprendre").addEventListener("click", async () => {
 function rejoindre(id) {
   monId = id;
   $("barre").classList.remove("cache");
-  $("reglages").classList.remove("cache");
   majReglages();
   montrer("e-attente");
   const moi = r(`parties/${P}/joueurs/${id}`);
@@ -139,6 +138,7 @@ function rejoindre(id) {
     $("b-num").textContent = v.num || "–";
     $("numero-joueur").textContent = v.num || "…";
     score = v.score || 0;
+    base = v.base || 0;
     $("b-score").textContent = score;
     majPalier();
   });
@@ -179,6 +179,7 @@ function afficherQuestion(q) {
   affichee = q;
   enReserve = null;
   jetonProps++;
+  document.body.classList.remove("serre", "serre2"); // nouvelle question : mise en page normale, réajustée si besoin
   if (q.attente) { montrer("e-plus"); return; }
   montrer("e-question");
   $("e-retour").classList.add("cache");
@@ -203,15 +204,15 @@ function afficherQuestion(q) {
     return b;
   });
   zone.replaceChildren(...boutons);
-  // LTV : propositions 4 s après la question ; R30 : une à une toutes les 1,5 s.
-  const base = actif("equipe:E6") ? LTV_MS : 0;
+  // LTV : propositions une par seconde (1 s, 2 s, 3 s, 4 s) ; R30 : une à une toutes les 1,5 s ; cumulables.
+  const ltv = actif("equipe:E6") ? LTV_PAS : 0;
   const pas = ralentir ? R30_PAS : 0;
   ralentir = false;
-  if (base || pas) {
+  if (ltv || pas) {
     const jeton = jetonProps;
     boutons.forEach((b, k) => {
       b.classList.add("masque");
-      setTimeout(() => { if (jeton === jetonProps) b.classList.remove("masque"); }, base + k * pas);
+      setTimeout(() => { if (jeton === jetonProps) b.classList.remove("masque"); }, ltv * (k + 1) + k * pas);
     });
   }
 }
@@ -314,7 +315,7 @@ function proposerCartes(offre) {
   $("choix-cartes").classList.remove("cache");
   $("choix-cartes").scrollIntoView({ behavior: reduits ? "auto" : "smooth", block: "end" });
   // Effets déjà en cours : ils s'appliquent aussi aux cartes.
-  if (actif("equipe:E6")) ralentirCartes(LTV_MS, 0);
+  if (actif("equipe:E6")) ralentirCartes(LTV_PAS, LTV_PAS);
   if (actif("perso") && effets.get("perso").code === "R30") ralentirCartes(0, R30_PAS_CARTES);
   let avant = maintenant();
   const jauge = () => {
@@ -370,7 +371,7 @@ function ajouterEffet(cle, code, dureeMs, de) {
     else if (affichee && !affichee.attente && !affichee.frein && !attendRetour && !retourVisible) afficherQuestion(affichee);
   }, avert);
   if (code === "E6") setTimeout(() => {
-    if (choix) ralentirCartes(LTV_MS, 0);
+    if (choix) ralentirCartes(LTV_PAS, LTV_PAS);
     else if (affichee && !affichee.attente && !attendRetour && !retourVisible) afficherQuestion(affichee);
   }, avert);
   if (code === "M1" && !reduit) x.nuages = true;
@@ -537,6 +538,15 @@ function tic() {
   const voile = $("voile-effet");
   const avert = [...effets.values()].find((x) => t < x.debut);
   const bloq = [...effets.values()].find((x) => x.bloquant && x.debut <= t);
+  // Fin de l'avertissement : une copie du bandeau repart vers la gauche pendant que l'effet frappe.
+  if (!avert && voile.classList.contains("avert")) {
+    const c = voile.cloneNode(true);
+    c.removeAttribute("id");
+    c.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+    c.classList.add("sortie");
+    document.body.append(c);
+    setTimeout(() => c.remove(), 450);
+  }
   voile.className = "voile";
   if (avert) {
     voile.classList.add("avert");
@@ -577,6 +587,23 @@ function tic() {
     const C = CARTES[bonus.code];
     remplirBandeau($("fx-bonus"), "bonus", `BONUS : ${C.nom.toUpperCase()}`, C.subi || C.carte, bonus.duree ? (bonus.fin - t) / bonus.duree : null);
   } else $("fx-bonus").classList.add("cache");
+
+  ajusterEcran();
+}
+
+/**
+ * Jamais de défilement pendant une question : quand un bandeau d'effet est affiché, la barre d'infos
+ * (n°, score, palier, flamme) et le message du signal sont masqués ; si l'écran déborde encore,
+ * textes et marges sont resserrés (deux crans), jusqu'à la question suivante.
+ */
+function ajusterEcran() {
+  const fx = ["fx-equipe", "fx-perso", "fx-bonus", "aide"].some((id) => !$(id).classList.contains("cache"));
+  document.body.classList.toggle("fx-actif", fx);
+  const enQuestion = !$("e-question").classList.contains("cache") && $("e-retour").classList.contains("cache");
+  if (!enQuestion) return;
+  const deborde = document.documentElement.scrollHeight > window.innerHeight + 2;
+  if (deborde && !document.body.classList.contains("serre")) document.body.classList.add("serre");
+  else if (deborde) document.body.classList.add("serre2");
 }
 
 /**
