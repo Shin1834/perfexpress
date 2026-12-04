@@ -3,7 +3,7 @@
 // sans la bonne réponse, qui n'est révélée qu'après leur choix.
 import { fb, r } from "../js/firebase.js";
 import {
-  EQUIPES, PALIERS, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
+  EQUIPES, PALIERS, paliersAuto, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
   idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte, lire, ecrire, COURANTE
 } from "../js/commun.js";
 
@@ -28,7 +28,7 @@ const MALUS_EQUIPE_MAX_PAR_MIN = 2;
 const S = {
   p: null, cle: null, statut: "config",
   banque: [], parId: {},
-  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4,
+  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4, paliers: PALIERS.slice(), palManuel: false,
   equipes: [], joueurs: {}, prochainNum: 101,
   stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
@@ -131,7 +131,7 @@ function nouvellePartie() {
   try {
     sessionStorage.setItem("pfx-relance", JSON.stringify({
       lignes: S.lignes, docsActifs: [...(S.docsActifs || [])], docsConnus: !!S.docsConnus, ancienne: S.p,
-      reglages: { tri: $("inclure-tri").checked, equipes: $("nb-equipes").value, manches: $("nb-manches").value, duree: $("duree").value, seuil: $("seuil-max").value }
+      reglages: { tri: $("inclure-tri").checked, equipes: $("nb-equipes").value, manches: $("nb-manches").value, duree: $("duree").value, seuil: $("seuil-max").value, paliers: S.palManuel ? lirePaliers() : null }
     }));
   } catch { alert("Impossible de garder la banque en mémoire : rechargez la page et le fichier Excel."); return; }
   location.reload();
@@ -156,6 +156,7 @@ $("nouvelle").addEventListener("click", () => { if (confirm("Effacer cette parti
   filtrerBanque();
   if (!S.banque.length) return;
   await creerPartie();
+  if (x.reglages.paliers) { S.palManuel = true; ecrirePaliers(x.reglages.paliers); majPaliersAccueil(); }
   if (x.ancienne && x.ancienne !== S.p) fb.remove(r(`parties/${x.ancienne}`));
   // Le son du grand écran se réactive au premier clic (règle des navigateurs).
   document.addEventListener("pointerdown", debloquerSon, { once: true });
@@ -207,7 +208,37 @@ function majAccueil() {
     ul.replaceChildren(...m.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
   });
   $("total-connectes").textContent = `${total} téléphone(s) connecté(s)`;
+  majPaliersAccueil();
 }
+
+// Paliers d'équipe : valeur proposée selon les téléphones connectés, modifiable à la main.
+const CHAMPS_PALIERS = ["pal-1", "pal-2", "pal-3"];
+/** Lit les trois paliers saisis ; les rend entiers, entre 1 et 99, strictement croissants. */
+function lirePaliers() {
+  const v = [];
+  CHAMPS_PALIERS.forEach((id, k) => {
+    const n = Math.round(Number($(id).value)) || S.paliers[k];
+    v.push(Math.max(k ? v[k - 1] + 1 : 1, Math.min(99, n)));
+  });
+  return v;
+}
+function ecrirePaliers(v) { CHAMPS_PALIERS.forEach((id, k) => { $(id).value = v[k]; }); }
+function majPaliersAccueil() {
+  const actives = S.equipes.map((e) => membres(e).length).filter((n) => n > 0);
+  const moyenne = actives.length ? actives.reduce((a, b) => a + b, 0) / actives.length : 0;
+  if (!S.palManuel) ecrirePaliers(paliersAuto(moyenne));
+  $("pal-mode").textContent = S.palManuel
+    ? "Valeurs modifiées à la main."
+    : actives.length
+      ? `Automatique : ${moyenne.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} téléphone(s) par équipe en moyenne.`
+      : "Automatique : en attente des téléphones.";
+  $("pal-auto").classList.toggle("cache", !S.palManuel);
+}
+CHAMPS_PALIERS.forEach((id) => {
+  $(id).addEventListener("input", () => { S.palManuel = true; majPaliersAccueil(); });
+  $(id).addEventListener("change", () => ecrirePaliers(lirePaliers()));
+});
+$("pal-auto").addEventListener("click", () => { S.palManuel = false; majPaliersAccueil(); });
 
 // ---------------------------------------------------------------- 3. Écoutes Firebase
 function ecouter() {
@@ -256,6 +287,8 @@ $("suivante").addEventListener("click", mancheSuivante);
 
 function demarrer() {
   if (S.statut !== "accueil") return;
+  S.paliers = lirePaliers(); // valeurs de l'accueil (auto ou saisies), figées pour la partie
+  ecrirePaliers(S.paliers);
   // Un ordre par niveau, commun à toutes les équipes.
   S.ordres = { F: [], M: [], D: [] };
   for (const q of melanger(S.banque)) S.ordres[q.niveau].push(q.id);
@@ -327,7 +360,7 @@ function mancheSuivante() {
 function ecrireMeta(extra = {}) {
   fb.update(r(`parties/${S.p}/meta`), {
     statut: S.statut, finPrevue: S.finPrevue, finServeur: S.finPrevue + S.decalage, restantMs: S.restantMs, dureeMs: S.dureeMs,
-    manche: S.manche, nbManches: S.nbManches, nbActives: S.equipes.filter((e) => e.actif).length, ...extra
+    manche: S.manche, nbManches: S.nbManches, nbActives: S.equipes.filter((e) => e.actif).length, paliers: S.paliers, ...extra
   });
 }
 
@@ -604,14 +637,14 @@ function membres(E) { return Object.values(S.joueurs).filter((j) => j.equipe ===
 
 function flamme(E) {
   if (!E.actif) return 0;
-  if (E.palier >= PALIERS.length) return 1;
+  if (E.palier >= S.paliers.length) return 1;
   const m = membres(E);
   if (!m.length) return 0;
-  return m.filter((j) => j.score >= PALIERS[E.palier]).length / m.length;
+  return m.filter((j) => j.score >= S.paliers[E.palier]).length / m.length;
 }
 function flammeN(E) {
-  if (!E.actif || E.palier >= PALIERS.length) return membres(E).length;
-  return membres(E).filter((j) => j.score >= PALIERS[E.palier]).length;
+  if (!E.actif || E.palier >= S.paliers.length) return membres(E).length;
+  return membres(E).filter((j) => j.score >= S.paliers[E.palier]).length;
 }
 /** Traits de vitesse sur la voie d'une équipe (palier, TGV, tunnel). */
 function vitessePiste(E, couleur) {
@@ -620,7 +653,7 @@ function vitessePiste(E, couleur) {
 }
 
 function verifierPalier(E, idDeclencheur) {
-  while (E.palier < PALIERS.length && flamme(E) >= 1) {
+  while (E.palier < S.paliers.length && flamme(E) >= 1) {
     E.palier++;
     son("palier");
     vitessePiste(E, "#ffd23f");
@@ -637,11 +670,11 @@ function verifierPalier(E, idDeclencheur) {
 function majAide(E) {
   let aide = null;
   const m = membres(E);
-  if (E.actif && E.palier < PALIERS.length && m.length >= 2) {
-    const manquants = m.filter((j) => j.score < PALIERS[E.palier]);
+  if (E.actif && E.palier < S.paliers.length && m.length >= 2) {
+    const manquants = m.filter((j) => j.score < S.paliers[E.palier]);
     if (manquants.length === 1) {
       const j = manquants[0];
-      aide = { id: j.id, nom: j.pseudo || `n° ${j.num}`, manque: PALIERS[E.palier] - j.score, palier: E.palier + 1 };
+      aide = { id: j.id, nom: j.pseudo || `n° ${j.num}`, manque: S.paliers[E.palier] - j.score, palier: E.palier + 1 };
     }
   }
   const cle = JSON.stringify(aide);
@@ -780,7 +813,7 @@ function majPistes() {
     d.querySelector(".score").title = `${e.gares} question(s) acquise(s)`;
     d.querySelector(".flamme > div").style.width = `${Math.round(flamme(e) * 100)}%`;
     majFlamme(d.querySelector(".flamme-ico"), flamme(e));
-    d.querySelector(".flamme").title = e.palier >= PALIERS.length ? "Tous les paliers franchis" : `Palier ${e.palier + 1} : ${PALIERS[e.palier]} bonnes réponses par téléphone`;
+    d.querySelector(".flamme").title = e.palier >= S.paliers.length ? "Tous les paliers franchis" : `Palier ${e.palier + 1} : ${S.paliers[e.palier]} bonnes réponses par téléphone`;
     const etats = [];
     if (e.tunnelFin > t) etats.push("🚇");
     if (e.tgvFin > t) etats.push("⚡");

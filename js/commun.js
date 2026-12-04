@@ -10,8 +10,19 @@ export const EQUIPES = [
   { nom: "Orange", couleur: "#ff8a3d", forme: "✚" }
 ];
 
-/** Paliers d'équipe : bonnes réponses par téléphone. */
+/** Paliers d'équipe : bonnes réponses par téléphone (valeurs par défaut, modifiables à l'accueil). */
 export const PALIERS = [5, 8, 10];
+
+/**
+ * Paliers proposés selon la moyenne de téléphones par équipe active (estimation, à caler sur les essais).
+ * Un palier n'est franchi que lorsque TOUS les téléphones de l'équipe l'atteignent :
+ * plus l'équipe compte de téléphones, plus elle attend le plus lent, d'où des paliers plus bas.
+ */
+export function paliersAuto(moyenneTel) {
+  if (moyenneTel < 2.5) return [5, 8, 10];
+  if (moyenneTel < 4.5) return [4, 7, 9];
+  return [4, 6, 8];
+}
 
 /**
  * Catalogue des cartes (validé le 03/12/2026).

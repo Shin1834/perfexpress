@@ -21,6 +21,12 @@ const ECRANS = ["e-lien", "e-inscription", "e-attente", "e-question", "e-plus", 
 function montrer(id) { ECRANS.forEach((x) => $(x).classList.toggle("cache", x !== id)); }
 
 let monId = null, statut = "accueil", score = 0, equipe = null, meta = {};
+/** Paliers de la partie (choisis à l'accueil du grand écran), sinon valeurs par défaut. */
+function paliers() { return Array.isArray(meta.paliers) ? meta.paliers : PALIERS; }
+function majPalier() {
+  const prochain = paliers().find((p) => score < p);
+  $("b-palier").textContent = prochain ? `Palier : ${score}/${prochain}` : "Paliers : tous franchis";
+}
 let affichee = null;      // question à l'écran { n, ... }
 let attendRetour = false; // réponse envoyée, correction pas encore reçue
 let retourVisible = false;
@@ -134,12 +140,12 @@ function rejoindre(id) {
     $("numero-joueur").textContent = v.num || "…";
     score = v.score || 0;
     $("b-score").textContent = score;
-    const prochain = PALIERS.find((p) => score < p);
-    $("b-palier").textContent = prochain ? `Palier : ${score}/${prochain}` : "Paliers : tous franchis";
+    majPalier();
   });
 
   fb.onValue(r(`parties/${P}/meta`), (s) => {
     meta = s.val() || {};
+    majPalier();
     statut = meta.statut || "accueil";
     $("voile-pause").classList.toggle("cache", statut !== "pause");
     majIntermanche();
@@ -409,7 +415,7 @@ function ecouterEffets(id) {
     }
     // Flamme d'équipe : téléphones ayant atteint le palier en cours
     majFlamme($("flamme-ico"), v.flamme);
-    $("flamme-txt").textContent = (v.palier || 0) >= PALIERS.length ? "tous paliers" : `${v.flammeN || 0}/${v.flammeT || 0}`;
+    $("flamme-txt").textContent = (v.palier || 0) >= paliers().length ? "tous paliers" : `${v.flammeN || 0}/${v.flammeT || 0}`;
     // Vote de palier
     if (v.vote && v.vote.n !== voteVu) { voteVu = v.vote.n; ouvrirVote(v.vote); }
     if (!v.vote) $("voile-vote").classList.add("cache");
