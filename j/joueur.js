@@ -491,7 +491,6 @@ function tic() {
     $("ve-jauge").style.width = "100%";
   } else if (bloq) {
     const C = CARTES[bloq.code];
-    if (bloq.code === "M5" && !bloq.reduit) voile.classList.add("mv");
     $("ve-titre").textContent = (C.sigle ? C.sigle + " · " : "") + C.nom.toUpperCase();
     $("ve-texte").textContent = bloq.reduit ? "Effets réduits : simple attente." : C.subi;
     $("ve-de").textContent = origine(bloq.de);
@@ -550,14 +549,28 @@ function nuages(x, t) {
   zone.style.opacity = String(Math.max(0, Math.min(1, part * 2)));
 }
 
-// Marche à vue : le faisceau suit le doigt.
-$("voile-effet").addEventListener("pointerdown", eclairer);
-$("voile-effet").addEventListener("pointermove", eclairer);
-function eclairer(ev) {
-  const v = $("voile-effet");
-  v.style.setProperty("--x", `${ev.clientX}px`);
-  v.style.setProperty("--y", `${ev.clientY}px`);
+/**
+ * Marche à vue : écran noir, un phare balaie tout seul la zone de jeu.
+ * Le noir laisse passer les touchers : un simple appui sur une proposition visible y répond.
+ */
+function phare() {
+  const x = effets.get("perso");
+  const t = maintenant();
+  const on = !!x && x.code === "M5" && !x.reduit && x.debut <= t && t < x.fin;
+  const n = $("nuit");
+  n.classList.toggle("cache", !on);
+  if (on) {
+    const s = (t - x.debut) / 1000;
+    // Balayage limité à la zone de la question (ou des cartes) visible à l'écran.
+    const rq = $("e-question").getBoundingClientRect();
+    const z = rq.height ? rq : { left: 0, width: innerWidth, top: 0, bottom: innerHeight };
+    const haut = Math.max(0, z.top), bas = Math.min(innerHeight - 60, z.bottom);
+    n.style.setProperty("--x", `${(z.left + z.width * (0.5 + 0.42 * Math.sin(s * 1.7))).toFixed(0)}px`);
+    n.style.setProperty("--y", `${(haut + (bas - haut) * (0.5 + 0.45 * Math.sin(s * 0.9 + 1))).toFixed(0)}px`);
+  }
+  requestAnimationFrame(phare);
 }
+requestAnimationFrame(phare);
 
 // ---------------------------------------------------------------- Manches et fin
 function majIntermanche() {

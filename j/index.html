@@ -70,8 +70,9 @@
   #voile-effet { z-index: 6; }
   #voile-effet .titre { color: var(--ko); }
   #voile-effet.avert .titre { color: var(--jaune); }
-  #voile-effet.mv { background: radial-gradient(circle 90px at var(--x, 50%) var(--y, 40%), transparent 60%, rgba(0,0,0,.985) 100%); align-items: end; }
-  #voile-effet.mv .titre { color: var(--jaune); }
+  #nuit { position: fixed; inset: 0; z-index: 7; pointer-events: none; background: radial-gradient(circle 120px at var(--x, 50%) var(--y, 50%), transparent 62%, rgba(0,0,0,.985) 100%); }
+  #nuit p { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; padding: 0 16px; text-align: center; color: var(--jaune); font-size: .9rem; }
+  #nuit p b { display: block; font-family: var(--police-titre); font-size: .8rem; margin-bottom: 4px; }
   #voile-effet .jauge { width: 220px; margin: 12px auto 0; color: var(--ko); }
   #nuages { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
   #nuages b { position: absolute; inset: 0; background: rgba(214,220,230,.72); }
@@ -167,6 +168,7 @@
 
 <div id="annonce"></div>
 <div id="nuages"></div>
+<div id="nuit" class="cache"><p><b>MV · MARCHE À VUE</b>Un phare balaie la voie : touchez la bonne réponse quand vous la voyez.</p></div>
 <div id="compte" class="compte cache"></div>
 <div id="voile-effet" class="voile cache"><div><p class="titre" id="ve-titre"></p><p id="ve-texte"></p><p class="doux petit" id="ve-de"></p><div class="jauge"><div id="ve-jauge"></div></div></div></div>
 <div id="voile-vote" class="voile cache"><div style="width:100%;max-width:480px">

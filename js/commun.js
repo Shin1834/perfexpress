@@ -25,7 +25,7 @@ export const CARTES = {
   B3: { nom: "Double voie", type: "bonus", poids: 1, carte: "Votre prochaine bonne réponse retire directement la question (+1 gare).", subi: "Votre prochaine bonne réponse retire la question." },
   M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Des nuages masquent l'écran d'un adversaire (5 s).", subi: "Des nuages masquent votre écran." },
   M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît (4 s de freinage).", subi: "Votre question est perdue. Une autre arrive." },
-  M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, bloquant: true, carte: "Un adversaire roule dans le noir pendant 8 s.", subi: "Touchez l'écran pour éclairer la voie." },
+  M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, carte: "Un adversaire roule dans le noir pendant 8 s.", subi: "Un phare balaie la voie : touchez la bonne réponse quand vous la voyez." },
   R30: { nom: "Ralentissement 30", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire arrivent une à une.", subi: "Les propositions arrivent une à une." },
   ITCS: { nom: "Contre-sens", sigle: "ITCS", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire s'affichent en miroir (6 s).", subi: "Les propositions roulent à contre-sens." },
   CF: { nom: "Arrêt absolu", type: "malus", duree: 10000, bloquant: true, carte: "Un adversaire est arrêté jusqu'à ce qu'un coéquipier réponde juste (10 s max.).", subi: "Une bonne réponse d'un coéquipier vous libère." },
