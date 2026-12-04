@@ -299,7 +299,9 @@ function boutonCarte(code, surClic) {
   const C = CARTES[code];
   const b = document.createElement("button");
   b.className = C.type === "equipe" ? C.cible : C.type;
-  const n = document.createElement("span"); n.className = "nom-carte"; n.textContent = (C.type === "malus" || C.cible === "tete" || C.cible === "moitie" ? "MALUS · " : "BONUS · ") + C.nom.toUpperCase();
+  const deGroupe = C.type === "equipe";
+  const malus = C.type === "malus" || C.cible === "tete" || C.cible === "moitie";
+  const n = document.createElement("span"); n.className = "nom-carte"; n.textContent = (malus ? "MALUS" : "BONUS") + (deGroupe ? " D'ÉQUIPE · " : " · ") + C.nom.toUpperCase();
   const t = document.createElement("span"); t.className = "txt-carte"; t.textContent = C.carte;
   b.append(n, t);
   b.addEventListener("click", () => surClic(code, b));

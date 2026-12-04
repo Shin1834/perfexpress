@@ -114,8 +114,11 @@
   /* Cartes et vote */
   .cartes { display: grid; gap: 8px; margin-top: 10px; }
   .cartes button { text-align: left; padding: 12px 14px; }
-  .cartes button.bonus, .cartes button.soi { background: #17402b; --cadre: #2f7a52; }
-  .cartes button.malus, .cartes button.tete, .cartes button.moitie { background: #4a1a20; --cadre: #8a3440; }
+  .cartes button.bonus { background: #17402b; --cadre: #2f7a52; }
+  .cartes button.malus { background: #4a1a20; --cadre: #8a3440; }
+  /* Cartes d'équipe (vote de palier) : couleurs propres, distinctes des cartes individuelles vert / rouge */
+  .cartes button.soi { background: #0f3a44; --cadre: #2bb3c9; }
+  .cartes button.tete, .cartes button.moitie { background: #3f1438; --cadre: #c94a9e; }
   .cartes button.choisi { --cadre: #fff; }
   .cartes .nom-carte { font-family: var(--police-titre); font-size: .7rem; display: block; margin-bottom: 4px; line-height: 1.6; }
   .cartes .txt-carte { font-size: .85rem; }

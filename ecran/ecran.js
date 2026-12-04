@@ -169,7 +169,7 @@ async function creerPartie() {
   S.cle = cleAnimateur();
   S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({
     i, ...e, actif: false, restantes: new Set(), acquises: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
-    tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1
+    tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1, compte: {}, retrait: 0
   }));
   const equipes = {};
   S.equipes.forEach((e) => { equipes[e.i] = { nom: e.nom, couleur: e.couleur, forme: e.forme, gares: 0, points: 0 }; });
@@ -315,7 +315,7 @@ function ecouter() {
       if (!J) {
         J = S.joueurs[id] = {
           id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null,
-          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, versCarte: 0, fxCode: null, offre: null, offreN: 0, cf: false, choisies: [], derniereOffre: []
+          malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, versCarte: 0, fxCode: null, offre: null, offreN: 0, cf: false, compte: {}
         };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
         else S.prochainNum = Math.max(S.prochainNum, v.num + 1);
@@ -422,11 +422,11 @@ function mancheSuivante() {
    * ne lui reviennent pas (E.acquises).
    */
   for (const [id, J] of Object.entries(S.joueurs)) {
-    J.score = 0; J.base = 0; J.versCarte = 0; J.dernier = null;
+    J.score = 0; J.base = 0; J.versCarte = 0; J.dernier = null; J.compte = {};
     fb.update(r(`parties/${S.p}/joueurs/${id}`), { score: 0, base: 0 });
   }
   for (const E of S.equipes) {
-    E.palier = 0; E.votesEnAttente = 0; E.gares = 0;
+    E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.retrait = 0; E.compte = {};
     // Décision du 03/12 : les questions manquées par l'équipe et non acquises reviennent en priorité
     // (au plus la moitié de la réserve), avec un compteur de bonnes réponses remis à zéro.
     const equipiers = Object.values(S.joueurs).filter((j) => j.equipe === E.i);
@@ -518,8 +518,8 @@ function alimenter(E) {
 }
 
 // ---------------------------------------------------------------- 5. Points, classement, position
-/** Points = questions acquises × seuil ÷ téléphones : une petite table n'est ni avantagée ni pénalisée. */
-function points(E) { return E.actif && E.nbTel ? (E.gares * E.seuil) / E.nbTel : 0; }
+/** Points = questions acquises × seuil ÷ téléphones (une petite table n'est ni avantagée ni pénalisée), moins les retraits de Travaux sur la voie. */
+function points(E) { return E.actif && E.nbTel ? Math.max(0, (E.gares * E.seuil) / E.nbTel - (E.retrait || 0)) : 0; }
 
 function classement() {
   return S.equipes.filter((e) => e.actif)
@@ -694,30 +694,33 @@ const BONUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "bonus");
 const MALUS = Object.keys(CARTES).filter((c) => CARTES[c].type === "malus");
 
 /**
- * Variété : une carte jouée récemment par ce téléphone revient moins souvent
- * (÷5 parmi ses 2 dernières cartes jouées, ÷2 parmi les 4 dernières), et une carte de l'offre précédente ×0,6.
+ * Tirage équilibré (décision du 04/12) : toutes les cartes ont la même chance au départ de la manche.
+ * `compte` = nombre de fois où chaque carte a été jouée (par ce téléphone, ou par cette équipe pour les cartes d'équipe).
+ * Une carte jouée 2 fois de plus que la moins jouée n'est plus proposée tant que celle-ci n'a pas rattrapé ;
+ * parmi les cartes proposables, la moins jouée a deux fois plus de chances.
+ * Le minimum se calcule sur toutes les cartes autorisées, avant de retirer celles déjà dans l'offre (`exclu`).
  */
-function poidsVariete(J, c) {
-  let w = 1;
-  const k = J.choisies.lastIndexOf(c);
-  if (k >= 0) w *= J.choisies.length - k <= 2 ? 0.2 : 0.5;
-  if (J.derniereOffre.includes(c)) w *= 0.6;
-  return w;
+function tirerEquilibre(compte, codes, exclu = []) {
+  if (!codes.length) return null;
+  const n = (c) => compte[c] || 0;
+  const min = Math.min(...codes.map(n));
+  const l = codes.filter((c) => n(c) <= min + 1 && !exclu.includes(c));
+  return l.length ? tirer(l, l.map((c) => (n(c) === min ? 2 : 1))) : null;
 }
 
-/** 3 cartes : 1 bonus, 1 malus, 1 au hasard (toutes différentes). */
+/** 3 cartes : 1 bonus, 1 malus, 1 au hasard (toutes différentes ; moins de 3 si l'équilibre l'impose). */
 function offrirCarte(J, exclus = []) {
   // Secours n'a de sens qu'avec au moins un coéquipier.
   const seul = membres(S.equipes[J.equipe]).length < 2;
   const permis = BONUS.filter((c) => !exclus.includes(c) && !(c === "B6" && seul));
   // Arrêt absolu seulement s'il existe une équipe adverse d'au moins 2 téléphones (sinon personne ne peut libérer).
   const malusPermis = MALUS.filter((c) => c !== "CF" || ciblesArret(S.equipes[J.equipe]).length > 0);
-  const tirerBonus = (exclu) => { const l = permis.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => (CARTES[c].poids || 1) * poidsVariete(J, c))); };
-  const tirerMalus = (exclu) => { const l = malusPermis.filter((c) => !exclu.includes(c)); return tirer(l, l.map((c) => poidsVariete(J, c))); };
-  const cartes = [tirerBonus([])];
+  const tirerBonus = (exclu) => tirerEquilibre(J.compte, permis, exclu);
+  const tirerMalus = (exclu) => tirerEquilibre(J.compte, malusPermis, exclu);
+  let cartes = [tirerBonus([])];
   cartes.push(tirerMalus(cartes));
-  cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) : tirerMalus(cartes));
-  J.derniereOffre = cartes.slice();
+  cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) || tirerMalus(cartes) : tirerMalus(cartes) || tirerBonus(cartes));
+  cartes = cartes.filter(Boolean);
   J.offreN++;
   J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 25000 };
   return { n: J.offre.n, cartes: J.offre.cartes };
@@ -728,7 +731,7 @@ function surChoixCarte(id, v) {
   if (!J || !v || !J.offre || v.n !== J.offre.n || !J.offre.cartes.includes(v.code)) return;
   if (maintenant() > J.offre.limite || S.statut === "fini") { J.offre = null; return; }
   J.offre = null;
-  J.choisies = [...J.choisies, v.code].slice(-4);
+  J.compte[v.code] = (J.compte[v.code] || 0) + 1; // tirage équilibré (y compris carte tirée au sort faute de choix)
   const C = CARTES[v.code];
   if (C.type === "bonus") jouerBonus(id, v.code);
   else jouerMalus(J, v.code);
@@ -919,7 +922,9 @@ function lancerVote(E) {
   rangs();
   const sansLtv = ["E1", "E2", "E5", "E7"].filter((c) => !((c === "E5" || c === "E7") && E.rang === 1));
   // Rattrapage : pour une équipe de la moitié basse, l'une des 3 cartes est toujours la LTV.
-  const cartes = estMoitieBasse(E) ? ["E6", ...melanger(sansLtv).slice(0, 2)] : melanger(sansLtv).slice(0, 3);
+  // Les autres suivent le tirage équilibré de l'équipe (une carte déjà votée revient moins, puis plus du tout).
+  const cartes = estMoitieBasse(E) ? ["E6"] : [];
+  while (cartes.length < 3) { const c = tirerEquilibre(E.compte, sansLtv, cartes); if (!c) break; cartes.push(c); }
   E.efxN++;
   E.vote = { n: E.efxN, cartes: melanger(cartes), votes: {} };
   fb.set(r(`parties/${S.p}/equipes/${E.i}/vote`), { n: E.vote.n, cartes: E.vote.cartes, duree: VOTE_MS, palier: E.palier });
@@ -950,6 +955,7 @@ function cloreVote(E) {
   if (!gagnantes.length) code = V.cartes[Math.floor(Math.random() * V.cartes.length)];      // aucun vote : tirage
   else if (gagnantes.length === 1) code = gagnantes[0];
   else code = gagnantes.includes(V.votes[E.declencheur]) ? V.votes[E.declencheur] : melanger(gagnantes)[0]; // égalité
+  E.compte[code] = (E.compte[code] || 0) + 1;
   if (S.statut === "en_cours" || S.statut === "pause") jouerCarteEquipe(E, code);
   if (E.votesEnAttente > 0) plusTard(1500, () => lancerVote(E));
 }
@@ -1010,7 +1016,7 @@ function jouerCarteEquipe(E, code) {
   for (const C of cibles) {
     C.malusRecus.push(t);
     if (C.tunnelFin > t) { envoyerEffetEquipe(C, code, de, { esquive: true }); chocTrain(C, code, true); evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}… évité grâce au tunnel !`); continue; }
-    if (code === "E5") { C.gares = Math.max(0, C.gares - 2); }
+    if (code === "E5") C.retrait += Math.min(2, points(C)); // Travaux sur la voie : exactement 2 points de moins (jamais sous 0)
     if (code === "E6") C.ltvFin = t + AVERTISSEMENT_MS + CARTES.E6.duree;
     if (code === "E7") C.itcFin = t + AVERTISSEMENT_MS + CARTES.E7.duree;
     envoyerEffetEquipe(C, code, de);

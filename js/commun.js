@@ -29,14 +29,15 @@ export function paliersAuto(moyenneTel) {
  * type : bonus / malus (cartes individuelles, 1 carte toutes les 3 bonnes réponses) ; equipe (vote aux paliers).
  * duree en ms ; bloquant = le téléphone visé ne peut pas répondre pendant l'effet.
  * carte : texte montré au moment du choix ; subi : texte montré au téléphone qui reçoit l'effet.
+ * Tirage : toutes les cartes ont la même chance au départ de la manche ; voir tirerEquilibre() dans ecran.js.
  */
 export const CARTES = {
-  B1: { nom: "Sillon prioritaire", type: "bonus", poids: 3, carte: "Votre prochaine question n'aura que 3 propositions.", subi: "Votre prochaine question n'aura que 3 propositions." },
-  B2: { nom: "Tunnel court", type: "bonus", poids: 3, duree: 30000, carte: "Votre téléphone est protégé des malus pendant 30 s.", subi: "Votre wagon est à l'abri des malus." },
-  B3: { nom: "Double voie", type: "bonus", poids: 1, carte: "Votre prochaine bonne réponse retire directement la question (+1 gare).", subi: "Votre prochaine bonne réponse retire la question." },
-  B4: { nom: "Annonce anticipée", type: "bonus", poids: 2, carte: "Votre prochaine erreur n'est pas définitive : vous rejouez aussitôt la question.", subi: "Votre prochaine erreur pourra être rattrapée." },
-  B5: { nom: "Correspondance", type: "bonus", poids: 2, carte: "Votre prochaine carte arrive après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
-  B6: { nom: "Secours", type: "bonus", poids: 1, duree: 30000, carte: "Dépanne un coéquipier qui subit un malus (ou le premier touché dans les 30 s).", subi: "Prêt à dépanner le premier coéquipier touché." },
+  B1: { nom: "Sillon prioritaire", type: "bonus", carte: "Votre prochaine question n'aura que 3 propositions.", subi: "Votre prochaine question n'aura que 3 propositions." },
+  B2: { nom: "Tunnel court", type: "bonus", duree: 30000, carte: "Votre téléphone est protégé des malus pendant 30 s.", subi: "Votre wagon est à l'abri des malus." },
+  B3: { nom: "Double voie", type: "bonus", carte: "Votre prochaine bonne réponse fait acquérir la question à l'équipe, sans attendre les autres téléphones.", subi: "Votre prochaine bonne réponse fait acquérir la question à l'équipe." },
+  B4: { nom: "Annonce anticipée", type: "bonus", carte: "Votre prochaine erreur n'est pas définitive : vous rejouez aussitôt la question.", subi: "Votre prochaine erreur pourra être rattrapée." },
+  B5: { nom: "Correspondance", type: "bonus", carte: "Votre prochaine carte arrive après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
+  B6: { nom: "Secours", type: "bonus", duree: 30000, carte: "Dépanne un coéquipier qui subit un malus (ou le premier touché dans les 30 s).", subi: "Prêt à dépanner le premier coéquipier touché." },
   M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Des nuages masquent l'écran d'un adversaire (5 s).", subi: "Des nuages masquent votre écran." },
   M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît (4 s de freinage).", subi: "Votre question est perdue. Une autre arrive." },
   M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, carte: "Un adversaire roule dans le noir pendant 8 s.", subi: "Un phare balaie la voie : touchez la bonne réponse quand vous la voyez." },
@@ -45,7 +46,7 @@ export const CARTES = {
   CF: { nom: "Arrêt absolu", type: "malus", duree: 10000, bloquant: true, carte: "Un adversaire est arrêté jusqu'à ce qu'un coéquipier réponde juste (10 s max.).", subi: "Une bonne réponse d'un coéquipier vous libère." },
   E1: { nom: "Tunnel long", type: "equipe", cible: "soi", duree: 30000, carte: "Tout le train est à l'abri des malus pendant 30 s.", subi: "Tout le train est à l'abri des malus." },
   E2: { nom: "TGV", type: "equipe", cible: "soi", duree: 30000, carte: "Pendant 30 s, chaque bonne réponse compte double.", subi: "Chaque bonne réponse compte double !" },
-  E5: { nom: "Travaux sur la voie", type: "equipe", cible: "tete", duree: 4000, carte: "L'équipe la mieux classée perd 2 gares.", subi: "Votre équipe perd 2 gares." },
+  E5: { nom: "Travaux sur la voie", type: "equipe", cible: "tete", duree: 4000, carte: "L'équipe la mieux classée perd 2 points.", subi: "Votre équipe perd 2 points." },
   E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "30 s : chez les équipes de tête, les propositions arrivent une par seconde.", subi: "Les propositions arrivent une par seconde." },
   E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe la mieux classée est arrêtée 8 s.", subi: "Toute votre équipe est à l'arrêt pendant 8 s : impossible de répondre. Le jeu reprend tout seul." }
 };
