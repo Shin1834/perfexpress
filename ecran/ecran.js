@@ -30,7 +30,7 @@ const S = {
   banque: [], parId: {},
   nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4, paliers: PALIERS.slice(), palManuel: false,
   equipes: [], joueurs: {}, prochainNum: 101,
-  stats: {}, resultats: [], finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
+  stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
 
 // Tests en local uniquement : état consultable depuis la console.
@@ -395,7 +395,6 @@ function finDeManche() {
   S.restantMs = 0;
   arreterEffets();
   const cl = classement();
-  S.resultats.push({ manche: S.manche, cl });
   const ratees = plusRatees(3);
   ecrireMeta({ classement: cl, ratees });
   son("palier");
@@ -1293,7 +1292,6 @@ function terminer(raison) {
   if (enCourse) arreterEffets();
   majPistes();
   const cl = classement();
-  if (enCourse) S.resultats.push({ manche: S.manche, cl });
   const debrief = plusRatees(5);
   ecrireMeta({ raison, classement: cl, debrief, ratees: null });
   son("palier");
@@ -1303,10 +1301,8 @@ function terminer(raison) {
   $("intermanche").classList.add("cache");
   $("fin").classList.remove("cache");
   $("podium-pix").replaceChildren(podiumEl(cl));
-  // Manches indépendantes : le podium est celui de la dernière manche, les vainqueurs des précédentes sont rappelés.
-  $("podium").querySelector("h2").textContent = S.resultats.length > 1 ? `Classement de la manche ${S.resultats.at(-1).manche}` : "Classement final";
-  const avant = S.resultats.slice(0, -1).map((x) => x.cl[0] ? `Manche ${x.manche} : ${x.cl[0].forme} ${x.cl[0].nom} (${x.cl[0].points.toFixed(1)} pts)` : "").filter(Boolean);
-  if (avant.length) { const p = document.createElement("p"); p.className = "doux raison"; p.textContent = "Vainqueur" + (avant.length > 1 ? "s" : "") + " — " + avant.join(" · "); $("podium-pix").after(p); }
+  // Manches indépendantes (décision du 04/12) : le podium est uniquement celui de la manche qui vient de se jouer.
+  $("podium").querySelector("h2").textContent = S.nbManches > 1 ? `Classement de la manche ${S.manche}` : "Classement final";
   const h = document.createElement("p"); h.className = "doux raison"; h.textContent = raison;
   $("podium").querySelector("h2").after(h);
   remplirRatees($("debrief").querySelector("ol"), debrief);
