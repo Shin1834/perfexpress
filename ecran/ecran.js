@@ -4,7 +4,7 @@
 import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
-  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte, lire, ecrire
+  idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte, lire, ecrire, COURANTE
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -114,7 +114,7 @@ async function creerPartie() {
     return;
   }
   // Partie en cours : c'est elle que rejoignent les QR codes fixes des tables et la télécommande.
-  await fb.set(r("parties/courante"), { p: S.p, t: maintenant() });
+  await fb.set(r(COURANTE), { p: S.p, t: maintenant() });
   S.statut = "accueil";
   ecouter();
   afficherAccueil();

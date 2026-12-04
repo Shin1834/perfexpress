@@ -3,7 +3,7 @@ import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
   idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
-  traitsVitesse, flammeHTML, majFlamme, majCompte
+  traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +54,7 @@ if (!Number.isInteger(E) || E < 0 || E > 5) {
   init();
 } else {
   // Adresse fixe : rejoindre la partie en cours ; recharger la page quand l'animateur en ouvre une nouvelle.
-  fb.onValue(r("parties/courante"), (s) => {
+  fb.onValue(r(COURANTE), (s) => {
     const p = String(s.val()?.p || "").replace(/[^a-z0-9]/gi, "");
     if (!P) {
       if (p) { P = p; init(); }

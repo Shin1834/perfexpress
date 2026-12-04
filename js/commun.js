@@ -155,3 +155,6 @@ export function majCompte(el, reste) {
   el.replaceChildren(s);
   return true; // nouvelle seconde
 }
+
+/** Pointeur vers la partie en cours (QR codes fixes). Les essais locaux ont le leur, pour ne jamais gêner une vraie partie. */
+export const COURANTE = location.hostname === "localhost" ? "parties/courante-essai" : "parties/courante";
