@@ -3,7 +3,7 @@ import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
   idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
-  traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE
+  traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE, melanger, podiumEl
 } from "../js/commun.js";
 
 const $ = (id) => document.getElementById(id);
@@ -283,14 +283,14 @@ function boutonCarte(code, surClic) {
   return b;
 }
 
-/** Un malus bloquant (ou son avertissement) est à l'écran. */
-function bloque() { const t = maintenant(); return [...effets.values()].some((x) => t < x.debut || (x.bloquant && t < x.fin)); }
-/** Durée, entre a et b, pendant laquelle un avertissement ou un malus bloquant couvrait l'écran. */
+/** Un malus bloquant est en cours (l'avertissement qui le précède ne bloque plus : le joueur peut encore répondre). */
+function bloque() { const t = maintenant(); return [...effets.values()].some((x) => x.bloquant && x.debut <= t && t < x.fin); }
+/** Durée, entre a et b, pendant laquelle un malus bloquant couvrait l'écran (chrono des cartes suspendu d'autant). */
 function tempsBloque(a, b) {
   let s = 0;
   for (const x of historique) {
-    const fin = x.bloquant ? x.fin : x.debut;
-    s = Math.max(s, Math.min(b, fin) - Math.max(a, x.recu));
+    if (!x.bloquant) continue;
+    s = Math.max(s, Math.min(b, x.fin) - Math.max(a, x.debut));
   }
   return Math.max(0, s);
 }
@@ -301,12 +301,15 @@ function proposerCartes(offre) {
   const c = { fin: maintenant() + CHOIX_CARTE_MS, fait: false };
   choix = c;
   const terminer = () => { if (c.fait) return; c.fait = true; choix = null; setTimeout(continuer, 600); };
-  zone.replaceChildren(...offre.cartes.map((code) => boutonCarte(code, (cc, b) => {
-    if (c.fait || b.classList.contains("masque") || bloque()) return;
+  const jouer = (cc, b) => {
     b.classList.add("choisi");
     zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
     fb.set(r(`parties/${P}/choix/${monId}`), { n: offre.n, code: cc });
-    terminer();
+    terminer(); // le joueur passe tout de suite à la question suivante
+  };
+  zone.replaceChildren(...offre.cartes.map((code) => boutonCarte(code, (cc, b) => {
+    if (c.fait || b.classList.contains("masque") || bloque()) return;
+    jouer(cc, b);
   })));
   $("choix-cartes").classList.remove("cache");
   $("choix-cartes").scrollIntoView({ behavior: reduits ? "auto" : "smooth", block: "end" });
@@ -321,7 +324,13 @@ function proposerCartes(offre) {
     avant = t;
     const reste = c.fin - t;
     $("jauge-cartes").style.width = `${Math.max(0, Math.min(1, reste / CHOIX_CARTE_MS) * 100)}%`;
-    if (reste <= 0) { zone.querySelectorAll("button").forEach((x) => { x.disabled = true; }); terminer(); }
+    if (reste <= 0) {
+      // Aucun choix dans le temps : une carte est tirée au sort.
+      const k = Math.floor(Math.random() * offre.cartes.length);
+      const b = zone.querySelectorAll("button")[k];
+      if (b) { b.classList.remove("masque"); jouer(offre.cartes[k], b); annoncer("Tirage au sort : " + CARTES[offre.cartes[k]].nom.toUpperCase()); }
+      else terminer();
+    }
     else requestAnimationFrame(jauge);
   };
   jauge();
@@ -407,6 +416,7 @@ function ecouterEffets(id) {
     if (efxVu === null) efxVu = efx ? efx.n : 0;
     else if (efx && efx.n > efxVu) {
       efxVu = efx.n;
+      splashEquipe(efx);
       if (efx.esquive) { annoncer(`TUNNEL LONG : ${CARTES[efx.code].nom.toUpperCase()} ÉVITÉ !`); son("bonus"); }
       else {
         ajouterEffet("equipe:" + efx.code, efx.code, efx.duree, efx.de);
@@ -455,6 +465,26 @@ function majAide(aide, cf) {
   el.classList.remove("cache");
 }
 
+/**
+ * Effet d'équipe reçu : bandeau spécial à bandes de signalisation (couleur de l'équipe qui a joué la carte),
+ * pour le distinguer d'un effet individuel. Tous les téléphones de l'équipe le voient en même temps.
+ */
+function splashEquipe(efx) {
+  const C = CARTES[efx.code];
+  if (!C) return;
+  const a = document.createElement("div");
+  a.className = "splash-equipe";
+  a.style.setProperty("--fx", EQUIPES[efx.de?.e]?.couleur || "#ffffff");
+  const t1 = document.createElement("p"); t1.className = "se-titre"; t1.textContent = "★ EFFET D'ÉQUIPE ★";
+  const t2 = document.createElement("p"); t2.className = "se-nom"; t2.textContent = (C.sigle || C.nom).toUpperCase();
+  const t3 = document.createElement("p"); t3.className = "se-detail";
+  t3.textContent = efx.esquive ? "Évité grâce au tunnel long !" : C.cible === "soi" ? "Pour tout votre train" : `Joué par ${efx.de?.nom || "une équipe"}`;
+  a.append(t1, t2, t3);
+  document.body.append(a);
+  vibrer([60, 40, 60, 40, 60]);
+  setTimeout(() => a.remove(), 2300);
+}
+
 function ouvrirVote(vote) {
   son("palier");
   vitesse("#ffd23f");
@@ -469,7 +499,9 @@ function ouvrirVote(vote) {
     b.classList.add("choisi");
     zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
     fb.set(r(`parties/${P}/votes/${E}/${monId}`), { n: vote.n, code: c });
-    $("vote-msg").textContent = "Vote enregistré. Résultat dans quelques secondes…";
+    $("vote-msg").textContent = "Vote enregistré : retour au jeu !";
+    // Le joueur reprend aussitôt ; le résultat tombe quand toute l'équipe a voté (ou à la fin de la jauge).
+    setTimeout(() => $("voile-vote").classList.add("cache"), 600);
   })));
   $("voile-vote").classList.remove("cache");
   const fin = maintenant() + (vote.duree || 8000);
@@ -509,9 +541,9 @@ function tic() {
   if (avert) {
     voile.classList.add("avert");
     $("ve-titre").textContent = "⚠ AVERTISSEMENT";
-    $("ve-texte").textContent = `${CARTES[avert.code].nom.toUpperCase()} en approche !`;
+    $("ve-texte").textContent = `${CARTES[avert.code].nom.toUpperCase()} en approche : répondez vite !`;
     $("ve-de").textContent = origine(avert.de);
-    $("ve-jauge").style.width = "100%";
+    $("ve-jauge").style.width = `${Math.max(0, (avert.debut - t) / AVERTISSEMENT_MS) * 100}%`; // compte à rebours avant impact
   } else if (bloq) {
     const C = CARTES[bloq.code];
     $("ve-titre").textContent = (C.sigle ? C.sigle + " · " : "") + C.nom.toUpperCase();
@@ -548,28 +580,42 @@ function tic() {
 }
 
 /**
- * Brouillard : voile laiteux + 7 nuages épais répartis du haut en bas de l'écran.
- * Opaque pendant la première moitié de l'effet, puis s'estompe.
+ * Brouillard : 7 nuages épais répartis du haut en bas de l'écran, qui arrivent l'un après l'autre
+ * (premier tiers de l'effet) puis repartent l'un après l'autre (dernier tiers), dans un autre ordre.
+ * Le voile laiteux s'épaissit avec le nombre de nuages présents.
  */
 function nuages(x, t) {
   const zone = $("nuages");
+  const n = 7;
   if (!zone.childElementCount) {
     zone.append(document.createElement("b"));
     const nom = document.createElement("p");
     nom.className = "nom-brouillard";
     nom.textContent = "BROUILLARD";
     zone.append(nom);
-    const n = 7;
+    const entrees = melanger([...Array(n).keys()]), sorties = melanger([...Array(n).keys()]);
     for (let k = 0; k < n; k++) {
       const i = document.createElement("i");
-      i.style.left = `${(k % 2 ? 15 : -25) + Math.random() * 25}vw`;
+      const gauche = k % 2 === 0;
+      i.style.left = `${(gauche ? -25 : 15) + Math.random() * 25}vw`;
       i.style.top = `${-8 + (k * 100) / n + Math.random() * 6}vh`;
       i.style.animationDelay = `${-Math.random() * 4}s`;
+      i.style.setProperty("--de", gauche ? "-70vw" : "70vw"); // entre et sort par son côté
+      i.dataset.entree = String(0.04 + (entrees[k] / n) * 0.28);
+      i.dataset.sortie = String(0.66 + (sorties[k] / n) * 0.3);
       zone.append(i);
     }
   }
-  const part = (x.fin - t) / x.duree;
-  zone.style.opacity = String(Math.max(0, Math.min(1, part * 2)));
+  const ecoule = 1 - (x.fin - t) / x.duree;
+  let presents = 0;
+  zone.querySelectorAll("i").forEach((i) => {
+    const vu = ecoule >= Number(i.dataset.entree) && ecoule < Number(i.dataset.sortie);
+    i.classList.toggle("vu", vu);
+    if (vu) presents++;
+  });
+  zone.style.opacity = "1";
+  zone.querySelector("b").style.opacity = String(presents / n);
+  zone.querySelector(".nom-brouillard").style.opacity = presents >= 3 ? "1" : "0";
 }
 
 /**
@@ -619,4 +665,5 @@ function afficherFin() {
   const cl = meta.classement || [];
   const rang = cl.findIndex((c) => c.e === E);
   $("fin-rang").textContent = rang >= 0 ? `Votre équipe termine ${rangTexte(rang + 1)} sur ${cl.length} avec ${cl[rang].points.toFixed(1)} points.` : "";
+  $("fin-podium").replaceChildren(cl.length ? podiumEl(cl, E) : "");
 }

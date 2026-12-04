@@ -3,7 +3,7 @@
 // sans la bonne réponse, qui n'est révélée qu'après leur choix.
 import { fb, r } from "../js/firebase.js";
 import {
-  EQUIPES, PALIERS, paliersAuto, RACINE, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
+  EQUIPES, PALIERS, paliersAuto, RACINE, COULEURS, SPRITE_LOCO, spriteSVG, podiumEl, CARTES, AVERTISSEMENT_MS, CARTE_TOUTES_LES, CHOIX_CARTE_MS, VOTE_MS,
   idAleatoire, melanger, mmss, rangTexte, debloquerSon, son, traitsVitesse, flammeHTML, majFlamme, majCompte, lire, ecrire, COURANTE
 } from "../js/commun.js";
 
@@ -756,13 +756,17 @@ function lancerVote(E) {
   E.vote = { n: E.efxN, cartes: melanger(cartes), votes: {} };
   fb.set(r(`parties/${S.p}/equipes/${E.i}/vote`), { n: E.vote.n, cartes: E.vote.cartes, duree: VOTE_MS, palier: E.palier });
   fb.remove(r(`parties/${S.p}/votes/${E.i}`));
-  setTimeout(() => cloreVote(E), VOTE_MS + 500);
+  const n = E.vote.n;
+  setTimeout(() => { if (E.vote && E.vote.n === n) cloreVote(E); }, VOTE_MS + 500);
 }
 
 function surVotes(i, v) {
   const E = S.equipes[i];
   if (!E || !E.vote || !v) return;
   for (const [id, x] of Object.entries(v)) if (x && x.n === E.vote.n && E.vote.cartes.includes(x.code)) E.vote.votes[id] = x.code;
+  // Toute l'équipe a voté : résultat immédiat, sans attendre la fin de la jauge.
+  const m = membres(E);
+  if (m.length && m.every((J) => E.vote.votes[J.id])) cloreVote(E);
 }
 
 function cloreVote(E) {
@@ -793,18 +797,48 @@ function cibleEquipe(E) {
   return rangs().filter((x) => x !== E).find((x) => x.malusRecus.filter((m) => t - m < 60000).length < MALUS_EQUIPE_MAX_PAR_MIN);
 }
 
+/**
+ * Effet d'équipe : annonce plein écran (bandes de signalisation à la couleur de l'équipe qui joue la carte)
+ * et voies concernées encadrées puis balayées. Les effets individuels restent de simples étiquettes sur un wagon.
+ */
+function annonceEquipe(E, code, cibles) {
+  const C = CARTES[code];
+  document.getElementById("annonce-equipe")?.remove();
+  const a = document.createElement("div");
+  a.id = "annonce-equipe";
+  a.style.setProperty("--fx", E.couleur);
+  const t1 = document.createElement("p"); t1.className = "ae-titre"; t1.textContent = "★ EFFET D'ÉQUIPE ★";
+  const t2 = document.createElement("p"); t2.className = "ae-nom"; t2.textContent = (C.sigle ? `${C.sigle} · ` : "") + C.nom.toUpperCase();
+  const t3 = document.createElement("p"); t3.className = "ae-detail";
+  t3.textContent = C.cible === "soi" ? `${E.forme} Équipe ${E.nom} : ${C.subi || C.carte}`
+    : `${E.forme} ${E.nom} ➜ ${cibles.map((x) => `${x.forme} ${x.nom}`).join(", ")}`;
+  a.append(t1, t2, t3);
+  document.body.append(a);
+  setTimeout(() => a.remove(), 2700);
+  for (const X of C.cible === "soi" ? [E] : cibles) {
+    const voie = piste(X.i)?.querySelector(".voie");
+    if (!voie) continue;
+    voie.style.setProperty("--fx", E.couleur);
+    animer(voie, "fx-equipe");
+    const b = document.createElement("i"); b.className = "balai-fx";
+    voie.append(b);
+    setTimeout(() => b.remove(), 1500);
+  }
+}
+
 function jouerCarteEquipe(E, code) {
   const t = maintenant();
   const de = { e: E.i, nom: `Équipe ${E.nom}` };
   const nom = CARTES[code].nom.toUpperCase();
   son("carte");
-  if (code === "E1" || code === "E2") vitessePiste(E, code === "E2" ? "#ffffff" : "#2fbf71");
+  if (code === "E1" || code === "E2") { vitessePiste(E, code === "E2" ? "#ffffff" : "#2fbf71"); annonceEquipe(E, code, []); }
   if (code === "E1") { E.tunnelFin = t + CARTES.E1.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} entre dans un TUNNEL LONG (30 s)`); return; }
   if (code === "E2") { E.tgvFin = t + CARTES.E2.duree; envoyerEffetEquipe(E, code, de); evenement(`${E.forme} ${E.nom} passe en TGV (30 s)`); return; }
   const cibles = code === "E6"
     ? adversairesDeTete(E).filter((x) => x.malusRecus.filter((m) => t - m < 60000).length < MALUS_EQUIPE_MAX_PAR_MIN)
     : [cibleEquipe(E)].filter(Boolean);
   if (!cibles.length) { evenement(`${E.forme} ${E.nom} : ${nom} sans effet (adversaires déjà visés 2 fois dans la minute)`); return; }
+  annonceEquipe(E, code, cibles);
   for (const C of cibles) {
     C.malusRecus.push(t);
     if (C.tunnelFin > t) { envoyerEffetEquipe(C, code, de, { esquive: true }); chocTrain(C, code, true); evenement(`${E.forme} ${E.nom} lance ${nom} sur ${C.forme} ${C.nom}… évité grâce au tunnel !`); continue; }
@@ -909,42 +943,12 @@ const SPRITE_WAGON = [
   "..rgr........rgr..",
   "...r..........r..."
 ];
-const SPRITE_LOCO = [
-  "kkkkkkkkkk.....kkk....",
-  "kcccccccck.....kgk....",
-  "kcwwwwwcck.....kgk....",
-  "kcwwwwwcckkkkkkkkkkkk.",
-  "kcwwwwwccccccccccccckw",
-  "kccccccccccccccccccck.",
-  "kccccccccccccccccccck.",
-  "kssssssssssssssssssssk",
-  ".kkkkkkkkkkkkkkkkkkk..",
-  "..rrr....rrr....rrr...",
-  "..rgr....rgr....rgr...",
-  "...r......r......r...."
-];
 // Passager dans la fenêtre de gauche, et son bras en deux positions (coucou), au-dessus du toit.
 const SPRITE_PASSAGER = { tete: [[3, 2], [4, 2], [3, 3], [4, 3]], corps: [[2, 4], [3, 4], [4, 4], [5, 4], [2, 5], [3, 5], [4, 5], [5, 5]],
   brasA: [[6, 4], [6, 3], [7, 2], [7, 1], [7, 0], [8, -1]], mainA: [[8, -2], [9, -2], [8, -3]],
   brasB: [[6, 4], [6, 3], [6, 2], [6, 1], [6, 0], [6, -1]], mainB: [[5, -2], [6, -2], [6, -3]] };
-const COULEURS = { k: "#1a1d24", c: "currentColor", w: "#fff3b8", g: "#d5dbe5", r: "#6b7280", p: "#3b2f27", h: "#f2c98a" };
 
 function pixels(liste, couleur) { return liste.map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${couleur}"/>`).join(""); }
-function spriteSVG(lignes, extra = "", haut = 0) {
-  const l = lignes[0].length, h = lignes.length;
-  let r = "";
-  lignes.forEach((ligne, y) => {
-    for (let x = 0; x < l;) {
-      const ch = ligne[x];
-      let n = 1;
-      while (x + n < l && ligne[x + n] === ch) n++;
-      if (ch === "s") r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="currentColor"/><rect x="${x}" y="${y}" width="${n}" height="1" fill="#000" fill-opacity=".35"/>`;
-      else if (COULEURS[ch]) r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${COULEURS[ch]}"/>`;
-      x += n;
-    }
-  });
-  return `<svg viewBox="0 ${-haut} ${l} ${h + haut}" style="width:calc(${l} * var(--px));height:calc(${h + haut} * var(--px))" shape-rendering="crispEdges">${r}${extra}</svg>`;
-}
 function wagonEl(passager = false) {
   const w = document.createElement("span");
   w.className = "wagon";
@@ -1113,14 +1117,8 @@ function terminer(raison) {
   $("course").classList.add("cache");
   $("intermanche").classList.add("cache");
   $("fin").classList.remove("cache");
-  const ol = $("podium").querySelector("ol");
-  ol.replaceChildren(...cl.map((c) => {
-    const li = document.createElement("li");
-    li.textContent = `${c.forme} ${c.nom} — ${c.points.toFixed(1)} pts (${c.gares} question(s) acquise(s))`;
-    li.style.color = c.couleur;
-    return li;
-  }));
-  const h = document.createElement("p"); h.className = "doux"; h.textContent = raison;
+  $("podium-pix").replaceChildren(podiumEl(cl));
+  const h = document.createElement("p"); h.className = "doux raison"; h.textContent = raison;
   $("podium").querySelector("h2").after(h);
   remplirRatees($("debrief").querySelector("ol"), debrief);
   cumuler();

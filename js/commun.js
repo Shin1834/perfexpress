@@ -169,3 +169,91 @@ export function majCompte(el, reste) {
 
 /** Pointeur vers la partie en cours (QR codes fixes). Les essais locaux ont le leur, pour ne jamais gêner une vraie partie. */
 export const COURANTE = location.hostname === "localhost" ? "parties/courante-essai" : "parties/courante";
+
+// ---------------------------------------------------------------- Sprites en pixel art (dessins originaux) et podium
+/** Un caractère = un pixel : k contour, c couleur de l'équipe, s ombre, w fenêtre, g gris, r roues, p passager, h peau. */
+export const COULEURS = { k: "#1a1d24", c: "currentColor", w: "#fff3b8", g: "#d5dbe5", r: "#6b7280", p: "#3b2f27", h: "#f2c98a" };
+export const SPRITE_LOCO = [
+  "kkkkkkkkkk.....kkk....",
+  "kcccccccck.....kgk....",
+  "kcwwwwwcck.....kgk....",
+  "kcwwwwwcckkkkkkkkkkkk.",
+  "kcwwwwwccccccccccccckw",
+  "kccccccccccccccccccck.",
+  "kccccccccccccccccccck.",
+  "kssssssssssssssssssssk",
+  ".kkkkkkkkkkkkkkkkkkk..",
+  "..rrr....rrr....rrr...",
+  "..rgr....rgr....rgr...",
+  "...r......r......r...."
+];
+export function spriteSVG(lignes, extra = "", haut = 0) {
+  const l = lignes[0].length, h = lignes.length;
+  let r = "";
+  lignes.forEach((ligne, y) => {
+    for (let x = 0; x < l;) {
+      const ch = ligne[x];
+      let n = 1;
+      while (x + n < l && ligne[x + n] === ch) n++;
+      if (ch === "s") r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="currentColor"/><rect x="${x}" y="${y}" width="${n}" height="1" fill="#000" fill-opacity=".35"/>`;
+      else if (COULEURS[ch]) r += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${COULEURS[ch]}"/>`;
+      x += n;
+    }
+  });
+  return `<svg viewBox="0 ${-haut} ${l} ${h + haut}" style="width:calc(${l} * var(--px));height:calc(${h + haut} * var(--px))" shape-rendering="crispEdges">${r}${extra}</svg>`;
+}
+
+/**
+ * Podium de fin : les 3 premières équipes sur des marches (2e, 1re, 3e), chacune avec sa locomotive
+ * à sa couleur, puis les suivantes en liste. cl = [{ e, nom, forme, couleur, points }] trié par points.
+ * Ex æquo : même rang. monEquipe (facultatif) : équipe à souligner (téléphone).
+ */
+export function podiumEl(cl, monEquipe = null) {
+  const rang = (k) => cl.findIndex((c) => c.points === cl[k].points) + 1;
+  const pts = (c) => `${Number(c.points).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} pts`;
+  const box = document.createElement("div");
+  box.className = "podium-pix";
+  const marches = document.createElement("div");
+  marches.className = "marches";
+  [1, 0, 2].forEach((k, ordre) => {
+    const c = cl[k];
+    if (!c) return;
+    const m = document.createElement("div");
+    m.className = `marche m${k + 1}` + (c.e === monEquipe ? " moi" : "");
+    m.style.animationDelay = `${[0.5, 1, 0][ordre]}s`; // 3e, puis 2e, puis 1re
+    const loco = document.createElement("div");
+    loco.className = "loco-podium";
+    loco.style.color = c.couleur;
+    loco.innerHTML = spriteSVG(SPRITE_LOCO);
+    const nom = document.createElement("div");
+    nom.className = "nom-podium";
+    nom.style.color = c.couleur;
+    nom.textContent = `${c.forme} ${c.nom}`;
+    const p = document.createElement("div");
+    p.className = "pts-podium";
+    p.textContent = pts(c);
+    const bloc = document.createElement("div");
+    bloc.className = "bloc";
+    bloc.style.borderTopColor = c.couleur;
+    bloc.textContent = String(rang(k));
+    m.append(loco, nom, p, bloc);
+    marches.append(m);
+  });
+  box.append(marches);
+  if (cl.length > 3) {
+    const ol = document.createElement("ol");
+    ol.className = "suite-podium";
+    cl.slice(3).forEach((c, j) => {
+      const li = document.createElement("li");
+      if (c.e === monEquipe) li.className = "moi";
+      const r = document.createElement("b"); r.textContent = `${rang(j + 3)}e`;
+      const l = document.createElement("span"); l.className = "loco-mini"; l.style.color = c.couleur; l.innerHTML = spriteSVG(SPRITE_LOCO);
+      const n = document.createElement("span"); n.style.color = c.couleur; n.textContent = `${c.forme} ${c.nom}`;
+      const q = document.createElement("span"); q.className = "pts-podium"; q.textContent = pts(c);
+      li.append(r, l, n, q);
+      ol.append(li);
+    });
+    box.append(ol);
+  }
+  return box;
+}

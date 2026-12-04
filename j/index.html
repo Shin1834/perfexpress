@@ -28,10 +28,17 @@
   #q-signal-msg { color: var(--jaune); font-weight: 700; font-size: .9rem; }
   #q-texte { font-size: 1.2rem; font-weight: 600; margin: 6px 0 14px; }
   #q-props { display: grid; gap: 10px; }
-  #q-props button { text-align: left; background: var(--carte2); padding: 16px; font-size: 1.05rem; border: 2px solid transparent; }
-  #q-props button.choisi { border-color: var(--texte); }
-  #q-props button.bonne { background: #1f5a3c; border-color: var(--ok); }
-  #q-props button.fausse { background: #5a1f24; border-color: var(--ko); }
+  #q-props button { text-align: left; background: var(--carte2); padding: 16px 18px; font-size: 1.05rem; }
+  /* Cadres en pixel art : coins en escalier, bord épais et ombre basse, comme un bouton d'arcade. */
+  #q-props button, .cartes button { border: 0; border-radius: 0; --cadre: #56617a;
+    box-shadow: inset 0 0 0 3px var(--cadre), inset 0 -6px 0 0 #00000045, inset 0 6px 0 0 #ffffff10;
+    clip-path: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+      100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+      6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)); }
+  #q-props button:active:not(:disabled), .cartes button:active:not(:disabled) { transform: translateY(2px); }
+  #q-props button.choisi { --cadre: var(--texte); }
+  #q-props button.bonne { background: #1f5a3c; --cadre: var(--ok); }
+  #q-props button.fausse { background: #5a1f24; --cadre: var(--ko); }
   #retour-titre { font-size: 1.3rem; font-weight: 800; margin: 14px 0 6px; }
   #retour-titre.juste { color: var(--ok); } #retour-titre.faux { color: var(--ko); }
   #retour-voie { color: var(--ok); font-weight: 700; }
@@ -56,13 +63,28 @@
   #annonce.montre { transform: translate(-50%, 0); }
   #annonce.baisse { background: #9aa4b8; }
   @media (prefers-reduced-motion: reduce) { #annonce { transition: none; } }
+  /* Effet d'équipe : bandeau spécial, au-dessus de tout, sans bloquer les touchers */
+  .splash-equipe { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; pointer-events: none; text-align: center; padding: 14px 8px;
+    background: #10131af0; border-block: 8px solid; border-image: repeating-linear-gradient(-45deg, var(--fx, #fff) 0 10px, #10131a 10px 20px) 8;
+    animation: splash-fx 2.2s steps(1) forwards; }
+  .splash-equipe p { margin: 0; }
+  .splash-equipe .se-titre { font-family: var(--police-titre); font-size: .7rem; color: #fff; letter-spacing: .1em; }
+  .splash-equipe .se-nom { font-family: var(--police-titre); font-size: 1.4rem; margin: 10px 0; color: var(--fx, #fff); text-shadow: 3px 3px 0 #000; -webkit-text-stroke: .6px #000; }
+  .splash-equipe .se-detail { font-size: 1rem; color: #fff; }
+  @keyframes splash-fx { 0% { transform: scaleY(.2); } 7% { transform: scaleY(.6); } 14% { transform: none; } 90% { opacity: 1; } 100% { opacity: 0; } }
+  .reduits .splash-equipe { animation: none; }
+  #fin-podium { margin: 12px 0; }
+  #fin-podium .podium-pix { --px: 3px; }
+  #fin-podium .nom-podium { font-size: .55rem; }
+  #fin-podium .bloc { font-size: 1.2rem; }
+  #fin-podium .m1 .bloc { height: 80px; } #fin-podium .m2 .bloc { height: 56px; } #fin-podium .m3 .bloc { height: 38px; }
 
   /* Cartes et vote */
   .cartes { display: grid; gap: 8px; margin-top: 10px; }
-  .cartes button { text-align: left; padding: 10px 12px; border: 2px solid transparent; }
-  .cartes button.bonus, .cartes button.soi { background: #17402b; }
-  .cartes button.malus, .cartes button.tete, .cartes button.moitie { background: #4a1a20; }
-  .cartes button.choisi { border-color: #fff; }
+  .cartes button { text-align: left; padding: 12px 14px; }
+  .cartes button.bonus, .cartes button.soi { background: #17402b; --cadre: #2f7a52; }
+  .cartes button.malus, .cartes button.tete, .cartes button.moitie { background: #4a1a20; --cadre: #8a3440; }
+  .cartes button.choisi { --cadre: #fff; }
   .cartes .nom-carte { font-family: var(--police-titre); font-size: .7rem; display: block; margin-bottom: 4px; line-height: 1.6; }
   .cartes .txt-carte { font-size: .85rem; }
   .titre-cartes { font-family: var(--police-titre); font-size: .75rem; color: var(--accent); margin-top: 12px; line-height: 1.6; }
@@ -71,17 +93,28 @@
   #voile-effet { z-index: 6; }
   #voile-effet .titre { color: var(--ko); }
   #voile-effet.avert .titre { color: var(--jaune); }
+  /* Avertissement : bandeau en haut de l'écran qui laisse jouer (répondre, choisir une carte) jusqu'à l'impact. */
+  #voile-effet.avert { inset: 0 0 auto 0; display: block; padding: 0; background: none; pointer-events: none; z-index: 9; }
+  #voile-effet.avert > div { padding: 8px 12px 10px; background: #10131af2; border-bottom: 8px solid;
+    border-image: repeating-linear-gradient(-45deg, var(--jaune) 0 10px, #10131a 10px 20px) 8; }
+  #voile-effet.avert p { margin: 2px 0; }
+  #voile-effet.avert .titre { font-size: .8rem; line-height: 1.6; }
+  #voile-effet.avert .jauge { width: auto; margin: 6px 0 0; color: var(--jaune); }
+  #ve-jauge { transition: width .2s linear; }
   #nuit { position: fixed; inset: 0; z-index: 7; pointer-events: none; background: radial-gradient(ellipse 75vw 85px at var(--x, 50%) var(--y, 50%), transparent 66%, rgba(0,0,0,.985) 100%); }
   #nuit p { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; padding: 0 16px; text-align: center; color: var(--jaune); font-size: .9rem; }
   #nuit p b { display: block; font-family: var(--police-titre); font-size: .8rem; margin-bottom: 4px; }
   #voile-effet .jauge { width: 220px; margin: 12px auto 0; color: var(--ko); }
   #nuages { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
-  #nuages b { position: absolute; inset: 0; background: rgba(214,220,230,.72); }
+  #nuages b { position: absolute; inset: 0; background: rgba(214,220,230,.72); opacity: 0; transition: opacity .5s; }
+  #nuages .nom-brouillard { transition: opacity .4s; }
   #nuages .nom-brouillard { position: absolute; left: 0; right: 0; top: 42%; margin: 0; text-align: center; z-index: 1; font-family: var(--police-titre); font-size: 1.1rem; color: #59627a; }
   #nuages i { position: absolute; width: 110vw; height: 32vh; border-radius: 50%; animation: derive 4s ease-in-out infinite alternate;
-    background: radial-gradient(ellipse at center, #f1f3f7 0 50%, #e3e7eeee 62%, transparent 72%); filter: blur(3px); }
+    background: radial-gradient(ellipse at center, #f1f3f7 0 50%, #e3e7eeee 62%, transparent 72%); filter: blur(3px);
+    opacity: 0; translate: var(--de, 0) 0; transition: opacity .6s, translate .7s ease-out; }
+  #nuages i.vu { opacity: 1; translate: 0 0; }
   @keyframes derive { to { transform: translateX(12vw); } }
-  .reduits #nuages i { animation: none; }
+  .reduits #nuages i { animation: none; translate: 0 0; }
   body.miroir #e-question, body.miroir #voile-vote > div { transform: scaleX(-1); }
   .cartes button.masque { visibility: hidden; }
   .reduits .compte span, .reduits .flamme-ico.attise { animation: none; }
@@ -161,6 +194,7 @@
   <section id="e-fin" class="ecran carte cache">
     <h2>Terminus !</h2>
     <p id="fin-raison" class="doux"></p>
+    <div id="fin-podium"></div>
     <p id="fin-rang" style="font-size:1.2rem;font-weight:700"></p>
     <p>Votre téléphone : <b id="fin-score">0</b> bonne(s) réponse(s).</p>
     <p class="doux">Regardez le grand écran pour le débriefing.</p>
