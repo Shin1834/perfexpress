@@ -18,6 +18,9 @@
   /* Configuration */
   #config { max-width: 720px; }
   #config .ligne { display: grid; grid-template-columns: 1fr 160px; gap: 10px; align-items: center; margin: 10px 0; }
+  #config .ligne.large { grid-template-columns: 1fr; gap: 6px; }
+  #config .ligne.large input[type=file] { width: 100%; }
+  #choisir-banque { justify-self: start; }
   #resume-banque { margin: 10px 0; white-space: pre-line; }
   #erreur { color: var(--ko); margin-top: 8px; }
 
@@ -115,7 +118,11 @@
   <!-- 1. Configuration -->
   <section id="config" class="carte">
     <h2>Préparer la partie</h2>
-    <div class="ligne"><label for="fichier">Banque de questions (fichier Excel)</label><input type="file" id="fichier" accept=".xlsx,.xls"></div>
+    <div class="ligne large"><label for="fichier">Banque de questions (fichier Excel)</label><input type="file" id="fichier" accept=".xlsx,.xls"><button id="choisir-banque" class="cache">Choisir le fichier…</button></div>
+    <div id="banque-memo" class="cache petit" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0">
+      <button id="recharger-banque" class="second"></button><span id="etat-banque" class="doux"></span></div>
+    <div class="ligne large"><label for="chemin-banque">Emplacement du fichier (mémo, gardé sur cet ordinateur)</label>
+      <input type="text" id="chemin-banque" placeholder="Ex. C:\…\documents\Banque de questions PERFexpress.xlsx" style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border-radius:6px;border:1px solid #3a4255;background:#10131a;color:inherit"></div>
     <div id="resume-banque" class="doux petit">Aucun fichier chargé. Les questions restent sur cet ordinateur : seule la question en cours est envoyée à chaque téléphone.</div>
     <div class="ligne"><label for="inclure-tri">Prototype : inclure aussi les questions « à trier »</label><input type="checkbox" id="inclure-tri" checked></div>
     <div class="ligne"><label for="nb-equipes">Nombre d'équipes</label><select id="nb-equipes"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>

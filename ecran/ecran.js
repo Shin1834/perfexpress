@@ -38,11 +38,77 @@ if (location.hostname === "localhost") window.__S = S;
 fb.onValue(r(".info/serverTimeOffset"), (s) => { S.decalage = s.val() || 0; });
 
 // ---------------------------------------------------------------- 1. Banque de questions
-$("fichier").addEventListener("change", chargerFichier);
+$("fichier").addEventListener("change", (ev) => chargerFichier(ev.target.files[0]));
 $("inclure-tri").addEventListener("change", () => { if (S.lignes) filtrerBanque(); });
 
-async function chargerFichier(ev) {
-  const f = ev.target.files[0];
+// Mémo de l'emplacement du fichier (texte libre, gardé dans ce navigateur uniquement).
+$("chemin-banque").value = localStorage.getItem("pfx-chemin-banque") || "";
+$("chemin-banque").addEventListener("input", () => localStorage.setItem("pfx-chemin-banque", $("chemin-banque").value.trim()));
+
+/*
+ * Fichier mémorisé (Chrome et Edge) : le navigateur garde un « accès » au fichier choisi une fois
+ * (IndexedDB de cet ordinateur ; rien n'est envoyé en ligne). Le classeur est relu à chaque chargement,
+ * donc toujours dans sa dernière version. Les navigateurs ne donnent jamais le chemin complet : seul le nom.
+ * Autres navigateurs : sélection classique à chaque fois.
+ */
+const ACCES_FICHIER = "showOpenFilePicker" in window;
+function baseAcces() {
+  return new Promise((ok, ko) => {
+    const q = indexedDB.open("pfx", 1);
+    q.onupgradeneeded = () => q.result.createObjectStore("fichiers");
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => ko(q.error);
+  });
+}
+async function accesMemorise(valeur) {
+  const db = await baseAcces();
+  return new Promise((ok, ko) => {
+    const t = db.transaction("fichiers", valeur === undefined ? "readonly" : "readwrite").objectStore("fichiers");
+    const q = valeur === undefined ? t.get("banque") : t.put(valeur, "banque");
+    q.onsuccess = () => ok(q.result);
+    q.onerror = () => ko(q.error);
+  });
+}
+async function lireAcces(h, demander) {
+  let droit = await h.queryPermission({ mode: "read" });
+  if (droit !== "granted" && demander) droit = await h.requestPermission({ mode: "read" });
+  if (droit !== "granted") return false;
+  await chargerFichier(await h.getFile());
+  if (!$("erreur").textContent) $("etat-banque").textContent = `Chargé : « ${h.name} » (relu à l'instant).`;
+  return true;
+}
+if (ACCES_FICHIER) {
+  $("fichier").classList.add("cache");
+  $("choisir-banque").classList.remove("cache");
+  $("choisir-banque").addEventListener("click", async () => {
+    let h;
+    try {
+      [h] = await showOpenFilePicker({ id: "pfx-banque", types: [{ description: "Classeur Excel", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"], "application/vnd.ms-excel": [".xls"] } }] });
+    } catch { return; } // fenêtre fermée sans choix
+    await accesMemorise(h).catch(() => {});
+    montrerMemo(h);
+    await lireAcces(h, true);
+  });
+  // Au chargement de la page : relecture automatique si le navigateur l'autorise encore, sinon un clic.
+  (async () => {
+    if (sessionStorage.getItem("pfx-relance")) return; // « Nouvelle partie » : banque déjà en mémoire
+    const h = await accesMemorise().catch(() => null);
+    if (!h) return;
+    montrerMemo(h);
+    try { await lireAcces(h, false); } catch { $("etat-banque").textContent = "Fichier introuvable (déplacé ou renommé ?) : choisissez-le de nouveau."; }
+  })();
+}
+function montrerMemo(h) {
+  $("banque-memo").classList.remove("cache");
+  $("recharger-banque").textContent = `Charger « ${h.name} »`;
+  $("etat-banque").textContent = "Fichier mémorisé : un clic pour le charger (le navigateur peut demander l'autorisation).";
+  $("recharger-banque").onclick = async () => {
+    try { if (!(await lireAcces(h, true))) $("etat-banque").textContent = "Accès refusé par le navigateur : cliquez de nouveau et autorisez la lecture."; }
+    catch { $("etat-banque").textContent = "Fichier introuvable (déplacé ou renommé ?) : choisissez-le de nouveau."; }
+  };
+}
+
+async function chargerFichier(f) {
   if (!f) return;
   $("erreur").textContent = "";
   try {
