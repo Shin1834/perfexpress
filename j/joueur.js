@@ -696,6 +696,13 @@ function tic() {
 function ajusterEcran() {
   const fx = ["fx-equipe", "fx-perso", "fx-bonus", "aide"].some((id) => !$(id).classList.contains("cache"));
   document.body.classList.toggle("fx-actif", fx);
+  // Les bandeaux sont superposés au haut de l'écran (ils ne décalent rien) : s'ils descendent jusqu'aux
+  // la question, on n'en garde que le titre et la jauge.
+  const props = $("q-props");
+  if (fx && !$("e-question").classList.contains("cache") && props.firstElementChild) {
+    document.body.classList.remove("fx-compact");
+    if ($("zone-fx").getBoundingClientRect().bottom > $("q-texte").getBoundingClientRect().top - 2) document.body.classList.add("fx-compact");
+  } else document.body.classList.remove("fx-compact");
   if ($("e-question").classList.contains("cache")) return;
   const deborde = document.documentElement.scrollHeight > window.innerHeight + 2;
   if (!deborde) return;
@@ -808,6 +815,8 @@ function majIntermanche() {
   const cl = meta.classement || [];
   const k = cl.findIndex((c) => c.e === E);
   $("im-rang").textContent = k >= 0 ? `Votre équipe est ${rangTexte(k + 1)} sur ${cl.length} avec ${cl[k].points.toFixed(1)} points.` : "";
+  const cleIm = `${meta.manche}:${cl.map((c) => c.e + "/" + c.points).join(",")}`;
+  if (majIntermanche.vu !== cleIm) { majIntermanche.vu = cleIm; $("im-podium").replaceChildren(cl.length ? podiumEl(cl, E) : ""); } // pas de réanimation à chaque mise à jour
 }
 
 function afficherFin() {

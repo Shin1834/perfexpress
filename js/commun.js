@@ -11,7 +11,7 @@ export const EQUIPES = [
 ];
 
 /** Paliers d'équipe : bonnes réponses par téléphone (valeurs par défaut, modifiables à l'accueil). */
-export const PALIERS = [5, 8, 10];
+export const PALIERS = [5, 8, 11, 15, 19, 24];
 
 /**
  * Paliers proposés selon la moyenne de téléphones par équipe active (estimation, à caler sur les essais).
@@ -19,9 +19,9 @@ export const PALIERS = [5, 8, 10];
  * plus l'équipe compte de téléphones, plus elle attend le plus lent, d'où des paliers plus bas.
  */
 export function paliersAuto(moyenneTel) {
-  if (moyenneTel < 2.5) return [5, 8, 10];
-  if (moyenneTel < 4.5) return [4, 7, 9];
-  return [4, 6, 8];
+  if (moyenneTel < 2.5) return [5, 8, 11, 15, 19, 24];
+  if (moyenneTel < 4.5) return [4, 7, 10, 13, 17, 21];
+  return [4, 6, 9, 12, 15, 18];
 }
 
 /**

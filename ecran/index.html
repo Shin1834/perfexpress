@@ -43,7 +43,7 @@
   /* Fin : podium en grand, débriefing à côté sur écran large */
   .fin-grille { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .fin-grille { grid-template-columns: 1fr; } }
-  #podium .podium-pix { --px: 6px; }
+  #podium .podium-pix, #im-podium .podium-pix { --px: 6px; }
   #podium .raison { text-align: center; }
 
   /* Course */
@@ -186,7 +186,7 @@
     <div id="barre-accueil" class="carte">
       <div><span id="qr-telecommande"></span> <span class="petit doux">Télécommande de l'animateur : scannez ce code avec votre téléphone.</span></div>
       <div id="reglage-paliers"><span>Paliers d'équipe (bonnes réponses par téléphone)</span>
-        <input type="number" id="pal-1" min="1" max="99" value="5" aria-label="Palier 1"> <input type="number" id="pal-2" min="1" max="99" value="8" aria-label="Palier 2"> <input type="number" id="pal-3" min="1" max="99" value="10" aria-label="Palier 3">
+        <input type="number" id="pal-1" min="1" max="99" value="5" aria-label="Palier 1"> <input type="number" id="pal-2" min="1" max="99" value="8" aria-label="Palier 2"> <input type="number" id="pal-3" min="1" max="99" value="11" aria-label="Palier 3"> <input type="number" id="pal-4" min="1" max="99" value="15" aria-label="Palier 4"> <input type="number" id="pal-5" min="1" max="99" value="19" aria-label="Palier 5"> <input type="number" id="pal-6" min="1" max="99" value="24" aria-label="Palier 6">
         <span id="pal-mode" class="petit doux"></span> <button id="pal-auto" class="second cache">Revenir au calcul automatique</button></div>
       <div><span id="total-connectes" class="doux"></span> <button id="demarrer">Démarrer</button> <button id="nouvelle-accueil" class="second">Recommencer l'accueil</button></div>
     </div>
@@ -203,8 +203,8 @@
   <!-- 3 bis. Entre deux manches -->
   <section id="intermanche" class="cache">
     <h2 id="titre-intermanche" class="titre" style="text-align:center"></h2>
-    <div class="deux-colonnes">
-      <div class="carte"><h2>Classement provisoire</h2><ol id="im-classement"></ol></div>
+    <div class="fin-grille">
+      <div id="im-podium" class="carte"><h2 id="im-podium-titre" class="titre" style="text-align:center">Classement de la manche</h2><div id="im-podium-pix"></div></div>
       <div class="carte"><h2>À retenir : les questions les plus difficiles</h2><ol id="im-ratees"></ol></div>
     </div>
     <p style="text-align:center;margin-top:16px"><button id="suivante">Lancer la manche suivante</button></p>

@@ -278,8 +278,8 @@ function majAccueil() {
 }
 
 // Paliers d'équipe : valeur proposée selon les téléphones connectés, modifiable à la main.
-const CHAMPS_PALIERS = ["pal-1", "pal-2", "pal-3"];
-/** Lit les trois paliers saisis ; les rend entiers, entre 1 et 99, strictement croissants. */
+const CHAMPS_PALIERS = ["pal-1", "pal-2", "pal-3", "pal-4", "pal-5", "pal-6"];
+/** Lit les six paliers saisis ; les rend entiers, entre 1 et 99, strictement croissants. */
 function lirePaliers() {
   const v = [];
   CHAMPS_PALIERS.forEach((id, k) => {
@@ -402,12 +402,9 @@ function finDeManche() {
   $("course").classList.add("cache");
   $("intermanche").classList.remove("cache");
   $("titre-intermanche").textContent = `Fin de la manche ${S.manche} sur ${S.nbManches}`;
-  $("im-classement").replaceChildren(...cl.map((c) => {
-    const li = document.createElement("li");
-    li.textContent = `${c.forme} ${c.nom} — ${c.points.toFixed(1)} pts`;
-    li.style.color = c.couleur;
-    return li;
-  }));
+  // Podium de la manche (décision du 05/12 : à la fin de chaque manche, pas seulement la dernière).
+  $("im-podium-titre").textContent = `Classement de la manche ${S.manche}`;
+  $("im-podium-pix").replaceChildren(podiumEl(cl));
   remplirRatees($("im-ratees"), ratees);
 }
 

@@ -10,7 +10,10 @@
 <link rel="stylesheet" href="../css/commun.css">
 <style>
   body { min-height: 100dvh; }
-  main { max-width: 560px; margin: 0 auto; padding: 12px 16px 24px; }
+  main { max-width: 560px; margin: 0 auto; padding: 12px 16px 24px; position: relative; }
+  #zone-fx { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 8; display: flex; flex-direction: column; gap: 4px; }
+  #zone-fx > * { margin: 0 !important; box-shadow: 0 4px 10px #000a; }
+  body.fx-compact #zone-fx .detail { display: none; }
   #entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
   #entete .titre { font-size: .8rem; }
   #badge { font-size: .9rem; }
@@ -71,7 +74,6 @@
   .bandeau-fx .nom-fx { font-family: var(--police-titre); font-size: .72rem; line-height: 1.6; }
   .bandeau-fx .detail { font-size: .85rem; color: var(--doux); }
   /* Bandeau d'effet affiché : on libère la place (barre d'infos, message du signal) pour ne jamais devoir défiler */
-  body.fx-actif #barre, body.fx-actif #q-entete { display: none; }
   body.fx-actif .bandeau-fx, body.fx-actif #aide { padding: 6px 9px; margin-bottom: 6px; }
   body.fx-actif .bandeau-fx .detail { font-size: .8rem; line-height: 1.3; }
   body.serre main { padding-top: 6px; padding-bottom: 8px; }
@@ -121,11 +123,11 @@
   .splash-equipe .se-detail { font-size: 1rem; color: #fff; }
   @keyframes splash-fx { 0% { transform: scaleY(.2); } 7% { transform: scaleY(.6); } 14% { transform: none; } 90% { opacity: 1; } 100% { opacity: 0; } }
   .reduits .splash-equipe { animation: none; }
-  #fin-podium { margin: 12px 0; }
-  #fin-podium .podium-pix { --px: 3px; }
-  #fin-podium .nom-podium { font-size: .55rem; }
-  #fin-podium .bloc { font-size: 1.2rem; }
-  #fin-podium .m1 .bloc { height: 80px; } #fin-podium .m2 .bloc { height: 56px; } #fin-podium .m3 .bloc { height: 38px; }
+  #fin-podium, #im-podium { margin: 12px 0; }
+  #fin-podium .podium-pix, #im-podium .podium-pix { --px: 3px; }
+  #fin-podium .nom-podium, #im-podium .nom-podium { font-size: .55rem; }
+  #fin-podium .bloc, #im-podium .bloc { font-size: 1.2rem; }
+  :is(#fin-podium, #im-podium) .m1 .bloc { height: 80px; } :is(#fin-podium, #im-podium) .m2 .bloc { height: 56px; } :is(#fin-podium, #im-podium) .m3 .bloc { height: 38px; }
 
   /* Cartes et vote */
   .cartes { display: grid; gap: 8px; margin-top: 10px; }
@@ -201,10 +203,13 @@
     <span id="badge" class="pastille-equipe"></span>
   </div>
   <div id="barre" class="cache"><span>N° <b id="b-num">–</b></span><span>Bonnes rép. : <b id="b-score">0</b></span><span id="b-palier" class="doux"></span><span id="b-flamme" title="Jauge d'équipe : avancée de toute l'équipe vers le palier. Pleine (chaque téléphone a atteint le palier) = une carte d'équipe à voter"><span id="flamme-ico" class="flamme-ico"></span><span id="flamme-txt"></span></span><span id="b-rang"></span></div>
+  <!-- Bandeaux d'effets : superposés au haut de l'écran (barre d'infos), jamais dans le flux, pour ne pas décaler les propositions sous le doigt. -->
+  <div id="zone-fx">
   <div id="aide" class="cache"></div>
   <div id="fx-equipe" class="bandeau-fx cache"></div>
   <div id="fx-perso" class="bandeau-fx cache"></div>
   <div id="fx-bonus" class="bandeau-fx bonus cache"></div>
+  </div>
 
   <!-- Erreur de lien -->
   <section id="e-lien" class="ecran carte cache">
@@ -284,7 +289,7 @@
   <div class="jauge" style="color:var(--accent)"><div id="jauge-vote"></div></div>
   <p class="doux petit" id="vote-msg"></p>
 </div></div>
-<div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><p class="doux">Regardez le grand écran : on revoit les questions les plus difficiles. La manche suivante est un nouveau match : tous les compteurs repartent de zéro.</p></div></div>
+<div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><div id="im-podium"></div><p class="doux">Regardez le grand écran : on revoit les questions les plus difficiles. La manche suivante est un nouveau match : tous les compteurs repartent de zéro.</p></div></div>
 <div id="voile-pause" class="voile cache"><div><p class="titre">PAUSE</p><p class="doux">La partie reprend dans un instant.</p></div></div>
 <div id="voile-connexion" class="voile cache"><div><p class="titre">Connexion…</p><p class="doux">Le jeu reprend tout seul dès le retour du réseau.</p></div></div>
 
