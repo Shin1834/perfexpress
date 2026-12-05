@@ -278,31 +278,55 @@ function majAccueil() {
 }
 
 // Paliers d'équipe : valeur proposée selon les téléphones connectés, modifiable à la main.
-const CHAMPS_PALIERS = ["pal-1", "pal-2", "pal-3", "pal-4", "pal-5", "pal-6"];
-/** Lit les six paliers saisis ; les rend entiers, entre 1 et 99, strictement croissants. */
+// Nombre de paliers lié à la durée de la manche (décision du 05/12) : un champ par palier, créé à la demande.
+const champsPaliers = () => [...$("pal-champs").querySelectorAll("input")];
+/** Lit les paliers saisis ; les rend entiers, entre 1 et 99, strictement croissants. */
 function lirePaliers() {
   const v = [];
-  CHAMPS_PALIERS.forEach((id, k) => {
-    const n = Math.round(Number($(id).value)) || S.paliers[k];
+  champsPaliers().forEach((c, k) => {
+    const n = Math.round(Number(c.value)) || S.paliers[k] || (k ? v[k - 1] + 3 : 4);
     v.push(Math.max(k ? v[k - 1] + 1 : 1, Math.min(99, n)));
   });
   return v;
 }
-function ecrirePaliers(v) { CHAMPS_PALIERS.forEach((id, k) => { $(id).value = v[k]; }); }
+function ecrirePaliers(v) {
+  const z = $("pal-champs");
+  while (z.children.length > v.length) z.lastElementChild.remove();
+  while (z.children.length < v.length) {
+    const c = document.createElement("input");
+    c.type = "number"; c.min = "1"; c.max = "99";
+    c.addEventListener("input", () => { S.palManuel = true; majPaliersAccueil(); });
+    c.addEventListener("change", () => ecrirePaliers(lirePaliers()));
+    z.append(c, " ");
+  }
+  champsPaliers().forEach((c, k) => { c.value = v[k]; c.setAttribute("aria-label", `Palier ${k + 1}`); });
+}
 function majPaliersAccueil() {
   const actives = S.equipes.map((e) => membres(e).length).filter((n) => n > 0);
   const moyenne = actives.length ? actives.reduce((a, b) => a + b, 0) / actives.length : 0;
-  if (!S.palManuel) ecrirePaliers(paliersAuto(moyenne));
+  const minutes = S.dureeMs / 60000;
+  if (!S.palManuel) ecrirePaliers(paliersAuto(moyenne, minutes));
+  const n = champsPaliers().length;
+  const duree = `${n} palier${n > 1 ? "s" : ""} pour ${minutes.toLocaleString("fr-FR")} min`;
   $("pal-mode").textContent = S.palManuel
-    ? "Valeurs modifiées à la main."
+    ? `${duree} — valeurs modifiées à la main.`
     : actives.length
-      ? `Automatique : ${moyenne.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} téléphone(s) par équipe en moyenne.`
-      : "Automatique : en attente des téléphones.";
+      ? `Automatique : ${duree}, ${moyenne.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} téléphone(s) par équipe en moyenne.`
+      : `Automatique : ${duree}, en attente des téléphones.`;
   $("pal-auto").classList.toggle("cache", !S.palManuel);
+  $("pal-moins").disabled = n <= 1;
+  $("pal-plus").disabled = n >= 12;
 }
-CHAMPS_PALIERS.forEach((id) => {
-  $(id).addEventListener("input", () => { S.palManuel = true; majPaliersAccueil(); });
-  $(id).addEventListener("change", () => ecrirePaliers(lirePaliers()));
+$("pal-plus").addEventListener("click", () => {
+  const v = lirePaliers();
+  const pas = v.length > 1 ? v[v.length - 1] - v[v.length - 2] : 4;
+  v.push(Math.min(99, v[v.length - 1] + pas));
+  S.palManuel = true; ecrirePaliers(v); majPaliersAccueil();
+});
+$("pal-moins").addEventListener("click", () => {
+  const v = lirePaliers();
+  if (v.length > 1) v.pop();
+  S.palManuel = true; ecrirePaliers(v); majPaliersAccueil();
 });
 $("pal-auto").addEventListener("click", () => { S.palManuel = false; majPaliersAccueil(); });
 

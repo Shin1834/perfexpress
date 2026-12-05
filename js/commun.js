@@ -11,17 +11,24 @@ export const EQUIPES = [
 ];
 
 /** Paliers d'équipe : bonnes réponses par téléphone (valeurs par défaut, modifiables à l'accueil). */
-export const PALIERS = [5, 8, 11, 15, 19, 24];
+export const PALIERS = [4, 9, 13, 18, 22]; // secours si la partie n'a pas transmis ses paliers (7 min 30, 1 téléphone)
 
 /**
- * Paliers proposés selon la moyenne de téléphones par équipe active (estimation, à caler sur les essais).
+ * Paliers proposés (décision du 05/12) : leur NOMBRE dépend de la durée de la manche (un palier par 1 min 30,
+ * soit 5 pour 7 min 30), leurs SEUILS du rythme estimé du téléphone le plus lent de l'équipe.
  * Un palier n'est franchi que lorsque TOUS les téléphones de l'équipe l'atteignent :
- * plus l'équipe compte de téléphones, plus elle attend le plus lent, d'où des paliers plus bas.
+ * plus l'équipe compte de téléphones, plus elle attend le plus lent, d'où un rythme plus bas.
+ * Rythmes (bonnes réponses par minute) : estimation Claude, à caler sur les essais. Le dernier palier
+ * est placé à 85 % de la manche (marge pour les malus et les votes).
  */
-export function paliersAuto(moyenneTel) {
-  if (moyenneTel < 2.5) return [5, 8, 11, 15, 19, 24];
-  if (moyenneTel < 4.5) return [4, 7, 10, 13, 17, 21];
-  return [4, 6, 9, 12, 15, 18];
+export const MINUTES_PAR_PALIER = 1.5;
+export function paliersAuto(moyenneTel, dureeMin = 7.5) {
+  const n = Math.min(12, Math.max(1, Math.round(dureeMin / MINUTES_PAR_PALIER)));
+  const rythme = moyenneTel < 2.5 ? 3.5 : moyenneTel < 4.5 ? 3 : 2.5;
+  const total = rythme * dureeMin * 0.85;
+  const v = [];
+  for (let k = 1; k <= n; k++) v.push(Math.min(99, Math.max(k > 1 ? v[k - 2] + 1 : 2, Math.round((total * k) / n))));
+  return v;
 }
 
 /**
