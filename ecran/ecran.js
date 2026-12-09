@@ -136,7 +136,8 @@ function filtrerBanque() {
       id: String(l.id).trim(), niveau: ["F", "M", "D"].includes(niv) ? niv : "M", document: String(l.document).trim(),
       question: String(l.question).trim(), bonne: txt(l.bonne_reponse),
       fausses: [l.fausse_1, l.fausse_2, l.fausse_3].map(txt),
-      explication: String(l.explication).trim()
+      explication: String(l.explication).trim(),
+      prio: norm(l.prioritaire) === "oui" // colonne « prioritaire » de la banque (décision du 09/12 : servies en premier)
     };
     if (!q.id || !q.question || !q.bonne || q.fausses.some((x) => !x)) continue;
     if (!statutsOk.includes(norm(l.statut))) continue;
@@ -149,7 +150,7 @@ function filtrerBanque() {
   banque.forEach((q) => { parNiv[q.niveau]++; });
   $("resume-banque").textContent =
     `${S.lignes.length} lignes lues · ${banque.length} questions jouables` +
-    ` (F ${parNiv.F} · M ${parNiv.M} · D ${parNiv.D})` +
+    ` (F ${parNiv.F} · M ${parNiv.M} · D ${parNiv.D}), dont ${banque.filter((q) => q.prio).length} prioritaires` +
     (inclureTri ? "\nMode prototype : les questions « à trier » sont incluses." : "") +
     (parNiv.F < 15 ? `\nAttention : ${parNiv.F} questions faciles seulement (15 à 20 conseillées pour le début de partie).` : "");
   $("creer").disabled = banque.length === 0;
@@ -379,9 +380,9 @@ function demarrer() {
   if (S.statut !== "accueil") return;
   S.paliers = lirePaliers(); // valeurs de l'accueil (auto ou saisies), figées pour la partie
   ecrirePaliers(S.paliers);
-  // Un ordre par niveau, commun à toutes les équipes.
+  // Un ordre par niveau, commun à toutes les équipes : questions prioritaires d'abord (09/12), puis les autres, chacune dans un ordre aléatoire.
   S.ordres = { F: [], M: [], D: [] };
-  for (const q of melanger(S.banque)) S.ordres[q.niveau].push(q.id);
+  for (const q of [...melanger(S.banque.filter((x) => x.prio)), ...melanger(S.banque.filter((x) => !x.prio))]) S.ordres[q.niveau].push(q.id);
   let actives = 0;
   for (const e of S.equipes) {
     const n = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne).length;
@@ -448,11 +449,21 @@ function mancheSuivante() {
   }
   for (const E of S.equipes) {
     E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.retrait = 0; E.compte = {}; E.ptsVus = 0; E.depuis = 0;
-    // Décision du 03/12 : les questions manquées par l'équipe et non acquises reviennent en priorité
-    // (au plus la moitié de la réserve), avec un compteur de bonnes réponses remis à zéro.
-    const equipiers = Object.values(S.joueurs).filter((j) => j.equipe === E.i);
-    const reprises = [...E.restantes].filter((q) => equipiers.some((j) => j.rates.has(q))).slice(0, Math.ceil((E.fenetre || 0) / 2));
+    // Reprises (décisions du 03/12, revue le 09/12) : les questions où l'équipe s'est trompée pendant la manche,
+    // même acquises ensuite, reviennent pour vérifier la compréhension ; les moins bien réussies d'abord
+    // (taux de réussite de la partie, toutes équipes). Au plus la moitié de la réserve : le reste est fait
+    // de questions nouvelles pour l'équipe (variété), prioritaires d'abord.
+    const taux = (q) => { const s = S.stats[q] || { ok: 0, ko: 0 }; return s.ok / ((s.ok + s.ko) || 1); };
+    const reprises = Object.keys(E.koManche || {}).filter((q) => S.parId[q])
+      .sort((a, b) => taux(a) - taux(b) || E.koManche[b] - E.koManche[a])
+      .slice(0, Math.ceil((E.fenetre || 0) / 2));
+    reprises.forEach((q) => E.acquises.delete(q));
+    E.reprises = new Set(reprises);
+    E.koManche = {};
     E.restantes = new Set(reprises); E.ok = {}; E.extra = {};
+    // Le tirage repart du début de la liste (prioritaires d'abord) : les questions déjà acquises sont sautées, celles
+    // distribuées mais jamais acquises (fin de manche avant d'y répondre) ne sont pas perdues.
+    E.curseurs = { F: 0, M: 0, D: 0 };
     reprises.forEach((q) => { E.ok[q] = new Set(); E.extra[q] = 0; });
     if (E.actif) { alimenter(E); majAide(E); }
   }
@@ -633,7 +644,7 @@ function envoyerQuestion(J, qid) {
   const reduite = J.aiguillage;
   if (reduite) { fausses = melanger(fausses).slice(0, 2); J.aiguillage = false; finBonus(J.id); }
   const props = melanger([Q.bonne, ...fausses]);
-  J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne), reduite };
+  J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne), reduite, envoi: maintenant() };
   fb.set(r(`parties/${S.p}/q/${J.id}`), { n: J.n, texte: Q.question, props, nbOk: nbOk(E, qid), seuil: E.seuil });
 }
 
@@ -655,7 +666,7 @@ function nbOk(E, qid) { return (E.ok[qid]?.size || 0) + (E.extra[qid] || 0); }
 function surReponse(id, v) {
   const J = S.joueurs[id];
   if (!J || !v || !J.courant || S.statut !== "en_cours") return;
-  let { qid, bonne } = J.courant;
+  let { qid, bonne, envoi } = J.courant;
   if (J.ancien && v.n === J.ancien.n) {
     // Réponse donnée sur la version à 4 propositions juste avant l'arrivée de la version réduite.
     bonne = J.ancien.bonne;
@@ -667,6 +678,7 @@ function surReponse(id, v) {
   const E = S.equipes[J.equipe];
   const Q = S.parId[qid];
   const juste = Number(v.choix) === bonne;
+  journaliser(J, E, Q, juste, v, envoi);
   const st = (S.stats[qid] = S.stats[qid] || { ok: 0, ko: 0 });
   let voieLibre = false, carte = null;
   if (juste) {
@@ -690,6 +702,7 @@ function surReponse(id, v) {
     }
   } else {
     st.ko++; // l'erreur compte toujours dans le classement des questions difficiles, même rattrapée
+    E.koManche = E.koManche || {}; E.koManche[qid] = (E.koManche[qid] || 0) + 1; // reprise à la manche suivante
     J.rates.add(qid);
     // Annonce anticipée : la même question est rejouée aussitôt, sans la proposition choisie.
     if (J.annonce && S.statut === "en_cours") {
@@ -1439,10 +1452,50 @@ document.querySelectorAll(".exporter-cumul").forEach((b) => b.addEventListener("
   telechargerCSV(lignesClassement(t), `PERFexpress classement cumule des questions ${jour()}.csv`);
 }));
 $("raz-cumul").addEventListener("click", () => {
-  if (!confirm("Effacer les résultats cumulés de toutes les parties ? Pensez à les exporter avant.")) return;
+  if (!confirm("Effacer les résultats cumulés et le journal des réponses de toutes les parties ? Pensez à les exporter avant.")) return;
   ecrire(CLE_CUMUL, JSON.stringify({ jeux: {}, q: {} }));
+  S.journal = []; ecrire(CLE_JOURNAL, "[]");
   majCumul();
 });
+
+/**
+ * Journal des réponses (décision du 09/12) : une ligne par réponse, pour caler durée de manche, paliers et
+ * nombre de questions d'après les essais. Gardé sur cet ordinateur (localStorage, jamais en ligne), cumulé
+ * d'une partie à l'autre, exporté en CSV. Aucun texte de question, aucun pseudo : identifiant et n° de joueur seulement.
+ * Deux temps : « téléphone » = de l'affichage de la question au toucher (sans le réseau) ; « grand écran » = de
+ * l'envoi de la question à la réception de la réponse (réseau et effets compris).
+ */
+const CLE_JOURNAL = "pfx-journal";
+const JOURNAL_MAX = 30000;
+S.journal = (() => { try { const j = JSON.parse(lire(CLE_JOURNAL)); return Array.isArray(j) ? j : []; } catch { return []; } })();
+S.journalNouveau = 0;
+function journaliser(J, E, Q, juste, v, envoi) {
+  const t = maintenant();
+  const effets = [];
+  if (J.fxFin > t && J.fxCode) effets.push(J.fxCode);
+  if (J.cf) effets.push("CF");
+  if (E.ltvFin > t) effets.push("E6");
+  if (E.itcFin > t) effets.push("E7");
+  if (E.tgvFin > t) effets.push("E2");
+  if (E.tunnelFin > t) effets.push("E1");
+  S.journal.push([new Date(t).toISOString(), S.p, S.manche, Math.round((S.dureeMs - resteMs()) / 1000), E.nom, E.nbTel, J.num,
+    Q.id, Q.niveau, Q.prio ? "oui" : "non", E.reprises?.has(Q.id) ? "oui" : "non", juste ? "oui" : "non",
+    Number.isFinite(v.d) ? v.d : "", envoi ? t - envoi : "", effets.join(" ")]);
+  if (S.journal.length > JOURNAL_MAX) S.journal.splice(0, S.journal.length - JOURNAL_MAX);
+  if (++S.journalNouveau >= 20) sauverJournal();
+}
+function sauverJournal() {
+  S.journalNouveau = 0;
+  try { ecrire(CLE_JOURNAL, JSON.stringify(S.journal)); } catch { /* stockage plein : le journal reste en mémoire jusqu'à l'export */ }
+}
+addEventListener("pagehide", sauverJournal);
+document.querySelectorAll(".exporter-journal").forEach((b) => b.addEventListener("click", () => {
+  sauverJournal();
+  if (!S.journal.length) { alert("Aucune réponse enregistrée pour l'instant."); return; }
+  telechargerCSV([["date_heure", "partie", "manche", "seconde_de_manche", "equipe", "telephones_equipe", "joueur", "question", "niveau",
+    "prioritaire", "reprise", "juste", "temps_telephone_ms", "temps_grand_ecran_ms", "effets_en_cours"], ...S.journal],
+  `PERFexpress journal des reponses ${jour()}.csv`);
+}));
 
 $("effacer").addEventListener("click", async () => {
   if (!S.p) return;

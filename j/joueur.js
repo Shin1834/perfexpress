@@ -182,6 +182,7 @@ function rejoindre(id) {
 // ---------------------------------------------------------------- Questions
 function afficherQuestion(q, reaffiche = false) {
   affichee = q;
+  if (!q.vueA) q.vueA = performance.now(); // temps de réponse mesuré sur le téléphone (journal des essais)
   enReserve = null;
   jetonProps++;
   document.body.classList.remove("serre", "serre2", "retour-serre", "retour-serre2"); // nouvelle question : mise en page normale, réajustée si besoin
@@ -233,7 +234,7 @@ function repondre(k, bouton) {
   attendRetour = true;
   bouton.classList.add("choisi");
   $("q-props").querySelectorAll("button").forEach((b) => { b.disabled = true; });
-  fb.set(r(`parties/${P}/rep/${monId}`), { n: affichee.n, choix: k, t: maintenant() });
+  fb.set(r(`parties/${P}/rep/${monId}`), { n: affichee.n, choix: k, t: maintenant(), d: Math.round(performance.now() - (affichee.vueA || performance.now())) });
 }
 
 /** Annonce anticipée : mauvaise réponse rattrapable, la proposition choisie est barrée et on rejoue tout de suite. */
