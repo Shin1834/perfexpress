@@ -39,24 +39,24 @@ export function paliersAuto(moyenneTel, dureeMin = 7.5) {
  * Tirage : toutes les cartes ont la même chance au départ de la manche ; voir tirerEquilibre() dans ecran.js.
  */
 export const CARTES = {
-  // Textes raccourcis le 13/12 (lisibles d'un coup d'œil) : carte = au choix, subi = bandeau de celui qui reçoit l'effet.
-  B1: { nom: "Sillon prioritaire", type: "bonus", carte: "Prochaine question : 3 propositions au lieu de 4.", subi: "Prochaine question : 3 propositions." },
-  B2: { nom: "Tunnel court", type: "bonus", duree: 30000, carte: "À l'abri des malus pendant 30 s.", subi: "À l'abri des malus." },
-  B3: { nom: "Double voie", type: "bonus", carte: "Votre prochaine bonne réponse suffit à acquérir la question.", subi: "Prochaine bonne réponse : question acquise." },
-  B4: { nom: "Annonce anticipée", type: "bonus", carte: "Prochaine erreur : vous avez un 2e essai.", subi: "Prochaine erreur : 2e essai." },
-  B5: { nom: "Correspondance", type: "bonus", carte: "Prochaine carte après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
-  B6: { nom: "Secours", type: "bonus", duree: 30000, carte: "Libère un coéquipier gêné par un malus (30 s).", subi: "Prêt à libérer un coéquipier." },
-  M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Nuages sur l'écran d'un adversaire (5 s).", subi: "Des nuages masquent votre écran." },
-  M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît.", subi: "Question perdue : une autre arrive." },
-  M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, carte: "Un adversaire joue dans le noir (8 s).", subi: "Touchez la réponse quand le phare l'éclaire." },
-  R30: { nom: "Ralentissement 30", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire arrivent une à une.", subi: "Les propositions arrivent une à une." },
-  ITCS: { nom: "Contre-sens", sigle: "ITCS", type: "malus", duree: 6000, carte: "Écran d'un adversaire en miroir (6 s).", subi: "Votre écran est en miroir." },
-  CF: { nom: "Arrêt absolu", type: "malus", duree: 10000, bloquant: true, carte: "Bloque un adversaire jusqu'à la bonne réponse d'un coéquipier (10 s max.).", subi: "Bloqué : un coéquipier doit répondre juste." },
-  E1: { nom: "Tunnel long", type: "equipe", cible: "soi", duree: 30000, carte: "Toute l'équipe à l'abri des malus 30 s.", subi: "Toute l'équipe est à l'abri des malus." },
-  E2: { nom: "TGV", type: "equipe", cible: "soi", duree: 30000, carte: "30 s : chaque bonne réponse compte double.", subi: "Chaque bonne réponse compte double !" },
+  // Textes validés le 13/12 (tendance plutôt que formule) : carte = au choix, subi = bandeau de celui qui reçoit l'effet.
+  B1: { nom: "Sillon prioritaire", type: "bonus", carte: "Votre prochaine question n'aura que 3 propositions.", subi: "Prochaine question : 3 propositions." },
+  B2: { nom: "Tunnel court", type: "bonus", duree: 30000, carte: "Aucun malus ne peut vous toucher (30 s).", subi: "Aucun malus ne peut vous toucher." },
+  B3: { nom: "Double voie", type: "bonus", carte: "Votre prochaine bonne réponse fait gagner des points tout de suite, sans attendre vos coéquipiers.", subi: "Prochaine bonne réponse : des points tout de suite." },
+  B4: { nom: "Annonce anticipée", type: "bonus", carte: "Si vous vous trompez à la prochaine question, vous rejouez.", subi: "Prochaine erreur : vous rejouez." },
+  B5: { nom: "Correspondance", type: "bonus", carte: "Votre prochaine carte arrive après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
+  B6: { nom: "Secours", type: "bonus", duree: 30000, carte: "Libère un coéquipier gêné par un malus (30 s).", subi: "Prêt à libérer le prochain coéquipier gêné." },
+  M1: { nom: "Brouillard", type: "malus", duree: 5000, carte: "Des nuages couvrent l'écran d'un adversaire.", subi: "Des nuages masquent votre écran." },
+  M4: { nom: "Freinage d'urgence", sigle: "FU", type: "malus", duree: 4000, bloquant: true, carte: "La question d'un adversaire disparaît : il reçoit une nouvelle question.", subi: "Question perdue : une autre arrive." },
+  M5: { nom: "Marche à vue", sigle: "MV", type: "malus", duree: 8000, carte: "Un adversaire joue dans le noir.", subi: "Touchez la réponse quand le phare l'éclaire." },
+  R30: { nom: "Ralentissement 30", type: "malus", duree: 6000, carte: "Les propositions d'un adversaire s'affichent lentement.", subi: "Les propositions arrivent une à une." },
+  ITCS: { nom: "Contre-sens", sigle: "ITCS", type: "malus", duree: 6000, carte: "La question d'un adversaire s'affiche en miroir.", subi: "Question et propositions en miroir." },
+  CF: { nom: "Arrêt absolu", type: "malus", duree: 10000, bloquant: true, carte: "Bloque un adversaire jusqu'à ce qu'un de ses coéquipiers réponde juste.", subi: "Bloqué : un coéquipier doit répondre juste pour vous libérer." },
+  E1: { nom: "Tunnel long", type: "equipe", cible: "soi", duree: 30000, carte: "Aucun malus ne peut toucher votre équipe pendant 30 s.", subi: "Aucun malus ne peut toucher l'équipe." },
+  E2: { nom: "TGV", type: "equipe", cible: "soi", duree: 30000, carte: "Pendant 30 s, chaque bonne réponse de l'équipe compte double.", subi: "Chaque bonne réponse compte double !" },
   E5: { nom: "Travaux sur la voie", type: "equipe", cible: "tete", duree: 4000, carte: "L'équipe en tête perd 2 points.", subi: "Votre équipe perd 2 points." },
-  E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "30 s : propositions ralenties chez les équipes de tête.", subi: "Les propositions arrivent une par seconde." },
-  E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe en tête est arrêtée 8 s.", subi: "Votre équipe est arrêtée 8 s." }
+  E6: { nom: "Limitation temporaire de vitesse", sigle: "LTV", type: "equipe", cible: "moitie", duree: 30000, carte: "Pendant 30 s, les propositions des équipes de tête arrivent une par seconde.", subi: "Les propositions arrivent une par seconde." },
+  E7: { nom: "Interruption temporaire des circulations", sigle: "ITC", type: "equipe", cible: "tete", duree: 8000, bloquant: true, carte: "L'équipe en tête est arrêtée 8 s : personne ne peut répondre.", subi: "Votre équipe est arrêtée 8 s." }
 };
 export const AVERTISSEMENT_MS = 1500;
 export const CARTE_TOUTES_LES = 3;   // une carte individuelle toutes les 3 bonnes réponses

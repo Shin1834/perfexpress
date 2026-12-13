@@ -1119,7 +1119,7 @@ function construirePistes() {
       <div><div class="score"></div><div class="etats"></div></div>`;
     const nom = d.querySelector(".nom");
     nom.textContent = `${e.forme} ${e.nom}`; nom.style.color = e.couleur;
-    d.querySelector(".info").textContent = `${e.nbTel} tél. · ${e.seuil} bonne(s) rép. pour acquérir une question`;
+    d.querySelector(".info").textContent = e.seuil > 1 ? `${e.nbTel} téléphones · une question rapporte des points quand ${e.seuil} d'entre eux y ont bien répondu` : `${e.nbTel} téléphone${e.nbTel > 1 ? "s" : ""} · chaque bonne réponse rapporte des points`;
     d.querySelector(".train").append(convoiEl(e.couleur, e.nbTel));
     const voie = d.querySelector(".voie");
     for (let k = 1; k <= 9; k++) {
@@ -1130,7 +1130,7 @@ function construirePistes() {
     }
     c.append(d);
   }
-  $("aide-course").textContent = "Une question est acquise quand assez de téléphones différents de l'équipe y ont bien répondu. Points = questions acquises × bonnes réponses requises ÷ téléphones de l'équipe. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
+  $("aide-course").textContent = "Une question rapporte des points à l'équipe quand assez de ses téléphones y ont bien répondu : plus l'équipe répond juste, plus elle marque vite. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
   majPistes();
 }
 
@@ -1146,7 +1146,7 @@ function majPistes() {
     majConvoi(e, d, t);
     d.querySelectorAll(".gare").forEach((g, k) => g.classList.toggle("passee", (k + 1) / 10 <= pos));
     d.querySelector(".score").textContent = `${points(e).toFixed(1)} pts`;
-    d.querySelector(".score").title = `${e.gares} question(s) acquise(s)`;
+    d.querySelector(".score").title = `${e.gares} question(s) réussie(s) par l'équipe`;
     // Voie des paliers : remplie jusqu'à la progression de l'équipe ; signaux vert (franchi), jaune (prochain), gris.
     const nPal = S.paliers.length;
     d.querySelector(".pal-rempli").style.width = `${(Math.min(1, (e.palier + (e.palier < nPal ? flamme(e) : 0)) / nPal) * 100).toFixed(1)}%`;

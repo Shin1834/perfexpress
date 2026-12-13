@@ -262,7 +262,7 @@ function afficherRetour(v) {
   const t = $("retour-titre");
   t.textContent = v.juste ? "✓ Bonne réponse" : "✗ Ce n'était pas ça";
   t.className = v.juste ? "juste" : "faux";
-  $("retour-voie").textContent = v.voieLibre ? "🟢 Signal franchi : la question est acquise, votre train avance d'une gare !" : "";
+  $("retour-voie").textContent = v.voieLibre ? "🟢 Signal franchi : votre équipe marque des points !" : "";
   $("retour-explication").textContent = v.explication || "";
   $("e-retour").classList.remove("cache");
   $("choix-cartes").classList.add("cache");
