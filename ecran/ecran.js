@@ -766,14 +766,14 @@ function offrirCarte(J, exclus = []) {
   cartes.push(Math.random() < 0.5 ? tirerBonus(cartes) || tirerMalus(cartes) : tirerMalus(cartes) || tirerBonus(cartes));
   cartes = cartes.filter(Boolean);
   J.offreN++;
-  J.offre = { n: J.offreN, cartes: melanger(cartes), limite: maintenant() + CHOIX_CARTE_MS + 25000 };
+  J.offre = { n: J.offreN, cartes: melanger(cartes) }; // pas de limite de temps (13/12) ; offre annulée en fin de manche
   return { n: J.offre.n, cartes: J.offre.cartes };
 }
 
 function surChoixCarte(id, v) {
   const J = S.joueurs[id];
   if (!J || !v || !J.offre || v.n !== J.offre.n || !J.offre.cartes.includes(v.code)) return;
-  if (maintenant() > J.offre.limite || S.statut === "fini") { J.offre = null; return; }
+  if (S.statut === "fini") { J.offre = null; return; }
   J.offre = null;
   J.compte[v.code] = (J.compte[v.code] || 0) + 1; // tirage équilibré (y compris carte tirée au sort faute de choix)
   const C = CARTES[v.code];
@@ -971,19 +971,35 @@ function lancerVote(E) {
   while (cartes.length < 3) { const c = tirerEquilibre(E.compte, sansLtv, cartes); if (!c) break; cartes.push(c); }
   E.efxN++;
   E.vote = { n: E.efxN, cartes: melanger(cartes), votes: {} };
-  fb.set(r(`parties/${S.p}/equipes/${E.i}/vote`), { n: E.vote.n, cartes: E.vote.cartes, duree: VOTE_MS, palier: E.palier });
+  E.vote.attenteVue = nomsEnAttente(E).join("|");
+  // Plus de minuteur (décision du 13/12) : le vote attend toute l'équipe ; les coéquipiers voient qui n'a pas encore voté.
+  fb.set(r(`parties/${S.p}/equipes/${E.i}/vote`), { n: E.vote.n, cartes: E.vote.cartes, palier: E.palier, attente: nomsEnAttente(E) });
   fb.remove(r(`parties/${S.p}/votes/${E.i}`));
-  const n = E.vote.n;
-  setTimeout(() => { if (E.vote && E.vote.n === n) cloreVote(E); }, VOTE_MS + 500);
 }
 
 function surVotes(i, v) {
   const E = S.equipes[i];
   if (!E || !E.vote || !v) return;
   for (const [id, x] of Object.entries(v)) if (x && x.n === E.vote.n && E.vote.cartes.includes(x.code)) E.vote.votes[id] = x.code;
-  // Toute l'équipe a voté : résultat immédiat, sans attendre la fin de la jauge.
+  // Toute l'équipe a voté : résultat immédiat.
+  verifierVote(E);
+}
+
+// Un téléphone qui se déconnecte pendant un vote ne le bloque pas : vérification régulière.
+setInterval(() => { if (S.statut === "en_cours" || S.statut === "pause") S.equipes.forEach(verifierVote); }, 2000);
+
+/** Coéquipiers connectés qui n'ont pas encore voté (pseudo, sinon numéro de joueur). */
+function nomsEnAttente(E) {
+  return membres(E).filter((J) => !E.vote?.votes[J.id]).map((J) => J.pseudo || `n° ${J.num}`);
+}
+/** Clôt le vote quand tous les téléphones connectés ont voté, sinon met à jour la liste d'attente. */
+function verifierVote(E) {
+  if (!E.vote) return;
   const m = membres(E);
-  if (m.length && m.every((J) => E.vote.votes[J.id])) cloreVote(E);
+  if (m.every((J) => E.vote.votes[J.id])) { cloreVote(E); return; } // équipe entièrement déconnectée : tirage au sort
+  const attente = nomsEnAttente(E);
+  const cle = attente.join("|");
+  if (cle !== E.vote.attenteVue) { E.vote.attenteVue = cle; fb.set(r(`parties/${S.p}/equipes/${E.i}/vote/attente`), attente); }
 }
 
 function cloreVote(E) {

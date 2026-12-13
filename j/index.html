@@ -71,6 +71,7 @@
   .bandeau-fx { position: relative; z-index: 8; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #2a1d10; border: 2px solid var(--accent); }
   .bandeau-fx.bonus { background: #10281c; border-color: var(--ok); }
   .bandeau-fx.malus { background: #2a1014; border-color: var(--ko); }
+  .bandeau-fx.vote { background: #2b2410; border-color: var(--jaune); }
   .bandeau-fx .nom-fx { font-family: var(--police-titre); font-size: .72rem; line-height: 1.6; }
   .bandeau-fx .detail { font-size: .85rem; color: var(--doux); }
   /* Bandeau d'effet affiché : on libère la place (barre d'infos, message du signal) pour ne jamais devoir défiler */
@@ -209,6 +210,7 @@
   <div id="fx-equipe" class="bandeau-fx cache"></div>
   <div id="fx-perso" class="bandeau-fx cache"></div>
   <div id="fx-bonus" class="bandeau-fx bonus cache"></div>
+  <div id="fx-vote" class="bandeau-fx vote cache"></div>
   </div>
 
   <!-- Erreur de lien -->
@@ -253,7 +255,7 @@
       <div id="choix-cartes" class="cache">
         <div class="titre-cartes">CARTE GAGNÉE ! CHOISISSEZ :</div>
         <div class="cartes" id="cartes"></div>
-        <div class="jauge" style="color:var(--accent)"><div id="jauge-cartes"></div></div>
+        <div id="jauge-cartes" class="cache"></div>
       </div>
       <button id="continuer" class="gros">Continuer</button>
     </div>
@@ -286,7 +288,8 @@
   <p class="titre" style="color:var(--accent)">🚂 PALIER <span id="vote-palier"></span> FRANCHI !</p>
   <p>Votez pour la carte de votre équipe :</p>
   <div class="cartes" id="vote-cartes"></div>
-  <div class="jauge" style="color:var(--accent)"><div id="jauge-vote"></div></div>
+  <p id="vote-attente" style="color:var(--jaune);font-weight:700;margin:10px 0 0"></p>
+  <div id="jauge-vote" class="cache"></div>
   <p class="doux petit" id="vote-msg"></p>
 </div></div>
 <div id="voile-intermanche" class="voile cache"><div><p class="titre" id="im-titre"></p><p id="im-rang" style="font-size:1.1rem;font-weight:700"></p><div id="im-podium"></div><p class="doux">Regardez le grand écran : on revoit les questions les plus difficiles. La manche suivante est un nouveau match : tous les compteurs repartent de zéro.</p></div></div>

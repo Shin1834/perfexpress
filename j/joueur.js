@@ -344,24 +344,7 @@ function proposerCartes(offre) {
   // Effets déjà en cours : ils s'appliquent aussi aux cartes.
   if (actif("equipe:E6")) ralentirCartes(LTV_PAS, LTV_PAS);
   if (actif("perso") && effets.get("perso").code === "R30") ralentirCartes(0, R30_PAS_CARTES);
-  let avant = maintenant();
-  const jauge = () => {
-    if (c.fait) return;
-    const t = maintenant();
-    c.fin += tempsBloque(avant, t); // chrono suspendu pendant un malus bloquant (ou son avertissement)
-    avant = t;
-    const reste = c.fin - t;
-    $("jauge-cartes").style.width = `${Math.max(0, Math.min(1, reste / CHOIX_CARTE_MS) * 100)}%`;
-    if (reste <= 0) {
-      // Aucun choix dans le temps : une carte est tirée au sort.
-      const k = Math.floor(Math.random() * offre.cartes.length);
-      const b = zone.querySelectorAll("button")[k];
-      if (b) { b.classList.remove("masque"); jouer(offre.cartes[k], b); annoncer("Tirage au sort : " + CARTES[offre.cartes[k]].nom.toUpperCase()); }
-      else terminer();
-    }
-    else requestAnimationFrame(jauge);
-  };
-  jauge();
+  // Plus de minuteur ni de tirage au sort (décision du 13/12) : le joueur prend le temps de lire avant de choisir.
 }
 
 /** LTV / Ralentissement 30 pendant un choix de carte : cartes masquées puis révélées, délai prolongé d'autant. */
@@ -469,6 +452,7 @@ function ecouterEffets(id) {
     // Vote de palier
     if (v.vote && v.vote.n !== voteVu) { voteVu = v.vote.n; ouvrirVote(v.vote); }
     if (!v.vote) $("voile-vote").classList.add("cache");
+    majAttenteVote(v.vote);
     // Entraide et arrêt absolu d'un coéquipier
     majAide(v.aide, v.cf);
     // Place de l'équipe : annoncée dès que le grand écran publie le nouveau classement (décision du 04/12, sans délai).
@@ -567,18 +551,30 @@ function ouvrirVote(vote) {
     zone.querySelectorAll("button").forEach((x) => { x.disabled = x !== b; });
     fb.set(r(`parties/${P}/votes/${E}/${monId}`), { n: vote.n, code: c });
     $("vote-msg").textContent = "Vote enregistré : retour au jeu !";
-    // Le joueur reprend aussitôt ; le résultat tombe quand toute l'équipe a voté (ou à la fin de la jauge).
+    voteFaitN = vote.n;
+    // Le joueur reprend aussitôt ; le résultat tombe quand toute l'équipe a voté (pas de minuteur depuis le 13/12).
     setTimeout(() => $("voile-vote").classList.add("cache"), 600);
+    majAttenteVote(vote);
   })));
   $("voile-vote").classList.remove("cache");
-  const fin = maintenant() + (vote.duree || 8000);
-  const jauge = () => {
-    const reste = fin - maintenant();
-    $("jauge-vote").style.width = `${Math.max(0, (reste / (vote.duree || 8000)) * 100)}%`;
-    if (reste > 0) requestAnimationFrame(jauge);
-    else setTimeout(() => $("voile-vote").classList.add("cache"), 800);
-  };
-  jauge();
+  majAttenteVote(vote);
+}
+
+/**
+ * Vote d'équipe sans minuteur (13/12) : tant qu'il manque des voix, les noms des coéquipiers qui n'ont pas voté
+ * s'affichent (sur l'écran de vote, et en bandeau pour ceux qui ont déjà voté) : effet de cohésion.
+ */
+let voteFaitN = null;
+function majAttenteVote(vote) {
+  const noms = vote && Array.isArray(vote.attente) ? vote.attente : [];
+  const txt = noms.length ? `En attente du vote de : ${noms.join(", ")}` : "";
+  $("vote-attente").textContent = txt;
+  const el = $("fx-vote");
+  if (vote && voteFaitN === vote.n && noms.length) {
+    el.className = "bandeau-fx vote";
+    el.innerHTML = '<div class="nom-fx">🗳 VOTE D\'ÉQUIPE EN ATTENTE</div><div class="detail"></div>';
+    el.querySelector(".detail").textContent = `Il manque : ${noms.join(", ")}`;
+  } else el.classList.add("cache");
 }
 
 // ---------------------------------------------------------------- Affichage des effets (toutes les 200 ms)
@@ -695,7 +691,7 @@ function tic() {
  * textes et marges sont resserrés (deux crans), jusqu'à la question suivante.
  */
 function ajusterEcran() {
-  const fx = ["fx-equipe", "fx-perso", "fx-bonus", "aide"].some((id) => !$(id).classList.contains("cache"));
+  const fx = ["fx-equipe", "fx-perso", "fx-bonus", "fx-vote", "aide"].some((id) => !$(id).classList.contains("cache"));
   document.body.classList.toggle("fx-actif", fx);
   // Les bandeaux sont superposés au haut de l'écran (ils ne décalent rien) : s'ils descendent jusqu'aux
   // la question, on n'en garde que le titre et la jauge.
@@ -800,7 +796,7 @@ function arreterEffets() {
   $("nuit").classList.add("cache");
   document.querySelectorAll(".splash-equipe, .voile.sortie").forEach((x) => x.remove());
   document.body.classList.remove("miroir", "serre", "serre2", "retour-serre", "retour-serre2", "fx-actif");
-  ["voile-effet", "voile-vote", "fx-perso", "fx-equipe", "fx-bonus", "aide", "e-retour", "choix-cartes"].forEach((id) => $(id).classList.add("cache"));
+  ["voile-effet", "voile-vote", "fx-perso", "fx-equipe", "fx-bonus", "fx-vote", "aide", "e-retour", "choix-cartes"].forEach((id) => $(id).classList.add("cache"));
   $("q-texte").textContent = "Fin de la manche.";
   $("q-props").replaceChildren();
   $("q-signal").replaceChildren();
