@@ -54,7 +54,7 @@
   /* Course */
   .piste { display: grid; grid-template-columns: 270px 1fr 110px; gap: 14px; align-items: center; margin-bottom: 14px; }
   .piste .nom { font-weight: 700; font-size: 1.1rem; }
-  .voie { position: relative; height: 72px; background: var(--carte); border-radius: 10px; overflow: hidden; }
+  .voie { --px: 3px; position: relative; height: 72px; background: var(--carte); border-radius: 10px; overflow: hidden; }
   .rail { position: absolute; left: 16px; right: 40px; top: 52px; height: 4px; background: repeating-linear-gradient(90deg, #6b7280 0 10px, transparent 10px 16px); }
   .gare { position: absolute; top: 47px; width: 6px; height: 14px; background: #3a4458; border-radius: 2px; transform: translateX(-3px); }
   .gare.passee { background: var(--doux); }

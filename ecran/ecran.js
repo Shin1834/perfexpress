@@ -1118,6 +1118,8 @@ function evenement(texte) {
 function construirePistes() {
   const c = $("pistes");
   const doubles = S.equipes.some((e) => e.actif && e.nbTel > PLACES_SIMPLES);
+  const plusLong = Math.max(1, ...S.equipes.filter((e) => e.actif).map((e) => (doubles ? Math.ceil(e.nbTel / 2) : e.nbTel)));
+  S.longueurTrain = plusLong * 19 + 22; // voitures (18 + 1 d'écart) et locomotive (22)
   c.replaceChildren();
   for (const e of S.equipes) {
     if (!e.actif) continue;
@@ -1137,13 +1139,22 @@ function construirePistes() {
     for (let k = 1; k <= 9; k++) {
       const g = document.createElement("span");
       g.className = "gare";
-      g.style.left = `calc(16px + (100% - 56px) * ${k / 10})`;
+      g.style.left = abscisse(k / 10);
       voie.append(g);
     }
     c.append(d);
   }
   $("aide-course").textContent = "Une question rapporte des points à l'équipe quand assez de ses téléphones y ont bien répondu : plus l'équipe répond juste, plus elle marque vite. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
   majPistes();
+}
+
+/**
+ * Position du nez de la locomotive sur la voie pour une avancée de 0 à 1 (17/12) : même départ et même arrivée pour toutes
+ * les équipes, quelle que soit la longueur du train. Le départ laisse la place du plus long train (S.longueurTrain, en pixels de sprite).
+ */
+function abscisse(pos) {
+  const l = `${S.longueurTrain || 0} * var(--px, 3px)`;
+  return `calc(16px + ${l} + (100% - 56px - ${l}) * ${pos})`;
 }
 
 function majPistes() {
@@ -1153,8 +1164,8 @@ function majPistes() {
     if (!d) continue;
     const pos = position(e);
     const tr = d.querySelector(".train");
-    tr.style.left = `calc(16px + (100% - 56px) * ${pos})`;
-    tr.style.transform = `translateX(${(-pos * 100).toFixed(1)}%)`;
+    tr.style.left = abscisse(pos);
+    tr.style.transform = "translateX(-100%)";
     majConvoi(e, d, t);
     d.querySelectorAll(".gare").forEach((g, k) => g.classList.toggle("passee", (k + 1) / 10 <= pos));
     d.querySelector(".score").textContent = `${points(e).toFixed(1)} pts`;
