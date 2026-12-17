@@ -31,7 +31,7 @@ const PLACES_SIMPLES = 5;     // au-delà, une voiture pour deux joueurs sur le 
 const S = {
   p: null, cle: null, statut: "config",
   banque: [], parId: {},
-  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, paliers: PALIERS.slice(), palManuel: false,
+  nbEquipes: 6, dureeMs: 5 * 60000, nbManches: 2, manche: 1, paliers: PALIERS.slice(), palManuel: false,
   equipes: [], joueurs: {}, prochainNum: 101,
   stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
