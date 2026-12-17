@@ -277,6 +277,7 @@ function majAccueil() {
     ul.replaceChildren(...m.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
   });
   $("total-connectes").textContent = `${total} téléphone(s) connecté(s)`;
+  $("demarrer").disabled = total === 0;
   majPaliersAccueil();
 }
 
@@ -1308,7 +1309,21 @@ function majConvoi(e, d, t) {
 }
 
 // ---------------------------------------------------------------- 10. Chrono, pause, fin
+/** Boutons de l'animateur sur le grand écran (17/12) : le jeu se pilote sans télécommande ; les deux peuvent servir ensemble. */
+function majCommandes() {
+  const s = S.statut, voir = (id, v) => $(id).classList.toggle("cache", !v);
+  voir("total-connectes", s === "accueil");
+  voir("demarrer", s === "accueil");
+  voir("suivante", s === "intermanche");
+  voir("g-pause", s === "en_cours" || s === "pause");
+  voir("g-terminer", ["en_cours", "pause", "intermanche"].includes(s));
+  const t = s === "pause" ? "⏵ Reprendre" : "⏸ Pause";
+  if ($("g-pause").textContent !== t) $("g-pause").textContent = t;
+}
+$("g-pause").addEventListener("click", () => { if (S.statut === "pause") reprendre(); else pause(); majCommandes(); });
+$("g-terminer").addEventListener("click", () => { if (confirm("Terminer la partie maintenant ?")) terminer("Partie arrêtée par l'animateur"); majCommandes(); });
 setInterval(() => {
+  majCommandes();
   // Compte à rebours en transparence sur les 15 dernières secondes de chaque manche.
   if (majCompte($("compte"), S.statut === "en_cours" ? S.finPrevue - maintenant() : 0) && Number($("compte").dataset.n) <= 5) son("tic");
   if (S.statut === "en_cours") {

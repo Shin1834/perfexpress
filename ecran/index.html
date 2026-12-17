@@ -12,6 +12,10 @@
   main { max-width: 1400px; margin: 0 auto; padding: 20px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
   header h1 { font-size: 1.6rem; margin: 0; }
+  /* En-tête toujours visible : le bouton Démarrer ne peut pas passer sous les QR codes */
+  header { position: sticky; top: 0; z-index: 20; background: var(--fond); padding: 8px 0; }
+  #commandes { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  #demarrer, #suivante { font-size: 1.15rem; font-weight: 700; padding: 12px 24px; }
   #chrono { font-family: var(--police-titre); font-size: 2rem; color: var(--accent); }
   #chrono.urgent { color: var(--ko); }
 
@@ -154,6 +158,14 @@
 <main>
   <header>
     <h1 class="titre">PERF<b>express</b></h1>
+    <!-- Commandes de l'animateur sur le grand écran (17/12) : la télécommande est facultative -->
+    <div id="commandes">
+      <span id="total-connectes" class="doux cache"></span>
+      <button id="demarrer" class="cache" disabled>▶ Démarrer</button>
+      <button id="suivante" class="cache">⏭ Lancer la manche suivante</button>
+      <button id="g-pause" class="second cache">⏸ Pause</button>
+      <button id="g-terminer" class="second cache">■ Terminer</button>
+    </div>
     <div id="chrono"></div>
   </header>
 
@@ -180,16 +192,16 @@
 
   <!-- 2. Accueil -->
   <section id="accueil" class="cache">
-    <p class="doux" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Chaque table scanne son QR code. Un téléphone par binôme (ou par joueur seul).</span>
+    <p class="doux" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Scannez le QR code de votre table, puis choisissez un pseudo.</span>
       <label class="interrupteur"><input type="checkbox" id="voir-qr" checked> Afficher les QR codes des équipes à l'écran</label></p>
     <div id="grille-equipes"></div>
     <div id="barre-accueil" class="carte">
-      <div><span id="qr-telecommande"></span> <span class="petit doux">Télécommande de l'animateur : scannez ce code avec votre téléphone.</span></div>
+      <div><span id="qr-telecommande"></span> <span class="petit doux">Télécommande de l'animateur (facultative) : scannez ce code avec votre téléphone. Sans elle, utilisez les boutons en haut de cet écran.</span></div>
       <div id="reglage-paliers"><span>Paliers d'équipe (bonnes réponses par téléphone)</span>
         <span id="pal-champs"></span>
         <button id="pal-moins" class="second" title="Retirer le dernier palier">−</button> <button id="pal-plus" class="second" title="Ajouter un palier">+</button>
         <span id="pal-mode" class="petit doux"></span> <button id="pal-auto" class="second cache">Revenir au calcul automatique</button></div>
-      <div><span id="total-connectes" class="doux"></span> <button id="demarrer">Démarrer</button> <button id="nouvelle-accueil" class="second">Recommencer l'accueil</button></div>
+      <div><button id="nouvelle-accueil" class="second">Recommencer l'accueil</button></div>
     </div>
   </section>
 
@@ -208,7 +220,6 @@
       <div id="im-podium" class="carte"><h2 id="im-podium-titre" class="titre" style="text-align:center">Classement de la manche</h2><div id="im-podium-pix"></div></div>
       <div class="carte"><h2>À retenir : les questions les plus difficiles</h2><ol id="im-ratees"></ol></div>
     </div>
-    <p style="text-align:center;margin-top:16px"><button id="suivante">Lancer la manche suivante</button></p>
   </section>
 
   <!-- 4. Fin -->
