@@ -15,7 +15,7 @@ const maintenant = () => Date.now();
 
 /**
  * Niveau des NOUVELLES questions selon la moyenne de bonnes réponses par téléphone de l'équipe
- * (décision du 03/12/2026). Les questions déjà en jeu restent jusqu'à leur retrait.
+ * (décision du 03/12/2026), calculé par joueur depuis le 17/12. Les questions déjà en réserve y restent.
  */
 const PALIERS_NIVEAU = [
   { jusqua: 4, niveaux: ["F"] },
@@ -24,14 +24,14 @@ const PALIERS_NIVEAU = [
   { jusqua: Infinity, niveaux: ["M", "D"] }
 ];
 const MALUS_EQUIPE_MAX_PAR_MIN = 2;
-const RESERVE_MIN = 7;        // questions en jeu au minimum dans une équipe (17/12)
+const RESERVE = 7;            // questions en réserve par joueur (17/12)
 const ECART_RETOUR = 4;       // autres questions à voir avant le retour d'une question ratée (17/12)
 const PLACES_SIMPLES = 5;     // au-delà, une voiture pour deux joueurs sur le grand écran (17/12)
 
 const S = {
   p: null, cle: null, statut: "config",
   banque: [], parId: {},
-  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, seuilMax: 4, paliers: PALIERS.slice(), palManuel: false,
+  nbEquipes: 6, dureeMs: 7.5 * 60000, nbManches: 2, manche: 1, paliers: PALIERS.slice(), palManuel: false,
   equipes: [], joueurs: {}, prochainNum: 101,
   stats: {}, finPrevue: 0, restantMs: 0, bandeauJusqua: 0, fil: [], decalage: 0
 };
@@ -168,11 +168,10 @@ async function creerPartie() {
   S.nbEquipes = Number($("nb-equipes").value);
   S.nbManches = Number($("nb-manches").value);
   S.dureeMs = Math.round(Math.max(1, Number($("duree").value)) * 60000);
-  S.seuilMax = Math.max(1, Number($("seuil-max").value));
   S.p = idAleatoire(10);
   S.cle = cleAnimateur();
   S.equipes = EQUIPES.slice(0, S.nbEquipes).map((e, i) => ({
-    i, ...e, actif: false, restantes: new Set(), acquises: new Set(), ok: {}, extra: {}, gares: 0, seuil: 1, palier: 0,
+    i, ...e, actif: false, gares: 0, pts: 0, palier: 0,
     tunnelFin: 0, tgvFin: 0, ltvFin: 0, itcFin: 0, malusRecus: [], vote: null, votesEnAttente: 0, efxN: 0, rang: 1, compte: {}, retrait: 0
   }));
   const equipes = {};
@@ -201,7 +200,7 @@ function nouvellePartie() {
   try {
     sessionStorage.setItem("pfx-relance", JSON.stringify({
       lignes: S.lignes, docsActifs: [...(S.docsActifs || [])], docsConnus: !!S.docsConnus, ancienne: S.p,
-      reglages: { tri: $("inclure-tri").checked, equipes: $("nb-equipes").value, manches: $("nb-manches").value, duree: $("duree").value, seuil: $("seuil-max").value, paliers: S.palManuel ? lirePaliers() : null }
+      reglages: { tri: $("inclure-tri").checked, equipes: $("nb-equipes").value, manches: $("nb-manches").value, duree: $("duree").value, paliers: S.palManuel ? lirePaliers() : null }
     }));
   } catch { alert("Impossible de garder la banque en mémoire : rechargez la page et le fichier Excel."); return; }
   location.reload();
@@ -222,7 +221,6 @@ $("nouvelle").addEventListener("click", () => { if (confirm("Effacer cette parti
   $("nb-equipes").value = x.reglages.equipes;
   $("nb-manches").value = x.reglages.manches;
   $("duree").value = x.reglages.duree;
-  $("seuil-max").value = x.reglages.seuil;
   filtrerBanque();
   if (!S.banque.length) return;
   await creerPartie();
@@ -344,7 +342,7 @@ function ecouter() {
       let J = S.joueurs[id];
       if (!J) {
         J = S.joueurs[id] = {
-          id, score: 0, n: 0, courant: null, rates: new Set(),
+          id, score: 0, n: 0, courant: null, rates: new Set(), reserve: new Set(), reussies: new Set(), reprises: new Set(), koManche: {}, bonnesPartie: 0,
           malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, versCarte: 0, fxCode: null, offre: null, offreN: 0, cf: false, compte: {}
         };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
@@ -395,12 +393,7 @@ function demarrer() {
     actives++;
     e.actif = true;
     e.nbTel = n;
-    e.seuil = Math.min(S.seuilMax, n);
     membres(e).sort((a, b) => b.num - a.num).forEach((J, k) => { J.wagon = k; }); // même place qu'à l'accueil
-    // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée.
-    e.fenetre = Math.min(S.banque.length, Math.max(RESERVE_MIN, Math.round(n * 1.5)));
-    e.curseurs = { F: 0, M: 0, D: 0 };
-    alimenter(e);
   }
   if (actives === 0) { alert("Aucun téléphone connecté : impossible de démarrer."); return; }
   S.statut = "en_cours";
@@ -444,33 +437,27 @@ function mancheSuivante() {
   S.statut = "en_cours";
   S.finPrevue = maintenant() + S.dureeMs;
   /*
-   * Chaque manche est un match indépendant (décision du 04/12) : bonnes réponses, points, gares, paliers et flamme
-   * repartent de zéro ; seul le classement de chaque manche compte. Les questions déjà acquises par une équipe
-   * ne lui reviennent pas (E.acquises).
+   * Chaque manche est un match indépendant (décision du 04/12) : bonnes réponses, points, paliers et flamme repartent
+   * de zéro ; seul le classement de chaque manche compte. Le parcours de chaque joueur dans les questions, lui, continue.
    */
+  // Reprises (décisions du 03/12 et du 09/12, individuelles depuis le 17/12) : les questions où le joueur s'est trompé,
+  // même réussies ensuite, reviennent pour vérifier la compréhension ; les moins bien réussies d'abord (taux de la
+  // partie, tous joueurs). Au plus la moitié de la réserve : le reste est fait de questions nouvelles.
+  const taux = (q) => { const s = S.stats[q] || { ok: 0, ko: 0 }; return s.ok / ((s.ok + s.ko) || 1); };
   for (const [id, J] of Object.entries(S.joueurs)) {
     J.score = 0; J.base = 0; J.versCarte = 0; J.compte = {};
+    const reprises = Object.keys(J.koManche).filter((q) => S.parId[q])
+      .sort((a, b) => taux(a) - taux(b) || J.koManche[b] - J.koManche[a])
+      .slice(0, Math.ceil(RESERVE / 2));
+    reprises.forEach((q) => J.reussies.delete(q));
+    J.reprises = new Set(reprises);
+    J.reserve = new Set(reprises); // complétée à la prochaine distribution, en repartant du début de la liste
+    J.koManche = {};
     fb.update(r(`parties/${S.p}/joueurs/${id}`), { score: 0, base: 0 });
   }
   for (const E of S.equipes) {
-    E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.retrait = 0; E.compte = {}; E.ptsVus = 0; E.depuis = 0;
-    // Reprises (décisions du 03/12, revue le 09/12) : les questions où l'équipe s'est trompée pendant la manche,
-    // même acquises ensuite, reviennent pour vérifier la compréhension ; les moins bien réussies d'abord
-    // (taux de réussite de la partie, toutes équipes). Au plus la moitié de la réserve : le reste est fait
-    // de questions nouvelles pour l'équipe (variété), prioritaires d'abord.
-    const taux = (q) => { const s = S.stats[q] || { ok: 0, ko: 0 }; return s.ok / ((s.ok + s.ko) || 1); };
-    const reprises = Object.keys(E.koManche || {}).filter((q) => S.parId[q])
-      .sort((a, b) => taux(a) - taux(b) || E.koManche[b] - E.koManche[a])
-      .slice(0, Math.ceil((E.fenetre || 0) / 2));
-    reprises.forEach((q) => E.acquises.delete(q));
-    E.reprises = new Set(reprises);
-    E.koManche = {};
-    E.restantes = new Set(reprises); E.ok = {}; E.extra = {};
-    // Le tirage repart du début de la liste (prioritaires d'abord) : les questions déjà acquises sont sautées, celles
-    // distribuées mais jamais acquises (fin de manche avant d'y répondre) ne sont pas perdues.
-    E.curseurs = { F: 0, M: 0, D: 0 };
-    reprises.forEach((q) => { E.ok[q] = new Set(); E.extra[q] = 0; });
-    if (E.actif) { alimenter(E); majAide(E); }
+    E.palier = 0; E.votesEnAttente = 0; E.gares = 0; E.pts = 0; E.retrait = 0; E.compte = {}; E.ptsVus = 0; E.depuis = 0;
+    if (E.actif) majAide(E);
   }
   ecrireEquipes();
   ecrireMeta({ classement: null, ratees: null });
@@ -515,48 +502,48 @@ function ecrireMeta(extra = {}) {
   });
 }
 
-/** Niveaux autorisés pour les nouvelles questions d'une équipe. */
-function niveauxPermis(E) {
-  const total = Object.values(S.joueurs).filter((j) => j.equipe === E.i).reduce((a, j) => a + j.score, 0);
-  const moyenne = total / (E.nbTel || 1);
-  return PALIERS_NIVEAU.find((p) => moyenne < p.jusqua).niveaux;
+/*
+ * Parcours individuel (décision du 17/12) : chaque joueur avance dans la liste des questions à son rythme. Une question
+ * réussie par un coéquipier ne lui est donc plus retirée. L'ordre (S.ordres : prioritaires d'abord) est commun à tous,
+ * pour que chacun voie les questions essentielles ; le tirage dans la réserve évite que deux voisins aient la même au même moment.
+ */
+/** Niveaux autorisés pour les nouvelles questions d'un joueur : selon ses bonnes réponses depuis le début de la partie. */
+function niveauxPermis(J) {
+  return PALIERS_NIVEAU.find((p) => J.bonnesPartie < p.jusqua).niveaux;
+}
+
+/** Première question d'un niveau que le joueur n'a ni réussie ni déjà en réserve (prio : parmi les prioritaires seulement). */
+function prochaineDuNiveau(J, niv, prio = false) {
+  return S.ordres[niv].find((q) => !J.reserve.has(q) && !J.reussies.has(q) && (!prio || S.parId[q].prio)) || null;
 }
 
 /**
- * Prend la prochaine question d'un niveau qui n'est pas déjà en jeu dans l'équipe.
- * Une question acquise par l'équipe (assez de bonnes réponses) ne lui revient jamais, sauf si `recycler`
- * (toute la banque est épuisée). Une question ratée reste en jeu jusqu'à son acquisition.
+ * Complète la réserve d'un joueur : d'abord les prioritaires des niveaux autorisés (et celles des niveaux plus faciles
+ * pas encore vues), puis les autres questions des niveaux autorisés, puis n'importe quel niveau.
  */
-function prochaineDuNiveau(E, niv, recycler = false) {
-  const liste = S.ordres[niv];
-  for (let k = 0; k < liste.length; k++) {
-    const id = liste[E.curseurs[niv] % liste.length];
-    E.curseurs[niv]++;
-    if (!E.restantes.has(id) && (recycler || !E.acquises.has(id))) return id;
-  }
-  return null;
-}
-
-/** Complète le pool en jeu d'une équipe : niveaux autorisés d'abord, puis les autres. */
-function alimenter(E) {
-  while (E.restantes.size < E.fenetre) {
-    const permis = melanger(niveauxPermis(E));
+function alimenter(J) {
+  const taille = Math.min(S.banque.length, RESERVE);
+  while (J.reserve.size < taille) {
+    const permis = niveauxPermis(J);
+    const tous = ["F", "M", "D"];
+    const plusDur = Math.max(...permis.map((n) => tous.indexOf(n)));
     let id = null;
-    for (const niv of permis) { id = prochaineDuNiveau(E, niv); if (id) break; }
-    // Niveau autorisé vide ou épuisé : on prend dans les autres niveaux.
-    if (!id) for (const niv of ["F", "M", "D"]) { id = prochaineDuNiveau(E, niv); if (id) break; }
-    // Toute la banque acquise par l'équipe (cas extrême) : les questions acquises reviennent plutôt que rien.
-    if (!id) for (const niv of ["F", "M", "D"]) { id = prochaineDuNiveau(E, niv, true); if (id) break; }
-    if (!id) break;
-    E.restantes.add(id);
-    E.ok[id] = new Set();
-    E.extra[id] = 0;
+    for (const niv of melanger(tous.slice(0, plusDur + 1))) { id = prochaineDuNiveau(J, niv, true); if (id) break; }
+    if (!id) for (const niv of melanger(permis)) { id = prochaineDuNiveau(J, niv); if (id) break; }
+    if (!id) for (const niv of tous) { id = prochaineDuNiveau(J, niv); if (id) break; }
+    if (!id) {
+      // Toute la banque réussie par ce joueur (cas extrême) : les questions reviennent plutôt que rien.
+      if (!J.reussies.size) break;
+      J.reussies.clear();
+      continue;
+    }
+    J.reserve.add(id);
   }
 }
 
 // ---------------------------------------------------------------- 5. Points, classement, position
-/** Points = questions acquises × seuil ÷ téléphones (une petite table n'est ni avantagée ni pénalisée), moins les retraits de Travaux sur la voie. */
-function points(E) { return E.actif && E.nbTel ? Math.max(0, (E.gares * E.seuil) / E.nbTel - (E.retrait || 0)) : 0; }
+/** Points = somme des bonnes réponses (doublées par TGV ou Double voie), chacune divisée par le nombre de joueurs connectés, moins Travaux sur la voie. */
+function points(E) { return E.actif ? Math.max(0, Math.round((E.pts - (E.retrait || 0)) * 1e6) / 1e6) : 0; } // arrondi : vraies égalités
 
 function classement() {
   return rangs().map((e) => ({ e: e.i, nom: e.nom, forme: e.forme, couleur: e.couleur, gares: e.gares, points: Math.round(points(e) * 10) / 10 }));
@@ -612,7 +599,7 @@ function ecrireEquipes() {
   for (const e of S.equipes) {
     const p = `${e.i}/`;
     maj[p + "gares"] = e.gares; maj[p + "points"] = Math.round(points(e) * 10) / 10; maj[p + "actif"] = e.actif;
-    maj[p + "seuil"] = e.seuil; maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "flammeN"] = flammeN(e); maj[p + "flammeT"] = membres(e).length; maj[p + "rang"] = e.actif ? e.rang : null; maj[p + "ordre"] = e.actif ? e.ordre : null;
+    maj[p + "palier"] = e.palier; maj[p + "flamme"] = flamme(e); maj[p + "flammeN"] = flammeN(e); maj[p + "flammeT"] = membres(e).length; maj[p + "rang"] = e.actif ? e.rang : null; maj[p + "ordre"] = e.actif ? e.ordre : null;
   }
   fb.update(r(`parties/${S.p}/equipes`), maj);
 }
@@ -624,13 +611,9 @@ function distribuer(id) {
   const E = S.equipes[J.equipe];
   if (!E || !E.actif || S.statut === "fini") return;
   J.n += 1;
-  // Une question déjà réussie par ce téléphone ne lui revient pas : les bonnes réponses viennent de téléphones différents.
-  const dispo = [...E.restantes].filter((q) => !E.ok[q].has(id));
-  if (!dispo.length) {
-    J.courant = null;
-    fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, attente: true });
-    return;
-  }
+  alimenter(J);
+  const dispo = [...J.reserve];
+  if (!dispo.length) return;
   // Une question déjà vue par ce téléphone ne revient qu'après ECART_RETOUR autres questions ; si aucune ne convient
   // (petite banque), on prend la plus ancienne. Ensuite, les questions ratées sont tirées plus souvent.
   J.tirage = (J.tirage || 0) + 1;
@@ -649,14 +632,13 @@ function distribuer(id) {
 
 /** Écrit la question du téléphone ; Sillon prioritaire en attente : une mauvaise proposition en moins. */
 function envoyerQuestion(J, qid) {
-  const E = S.equipes[J.equipe];
   const Q = S.parId[qid];
   let fausses = Q.fausses;
   const reduite = J.aiguillage;
   if (reduite) { fausses = melanger(fausses).slice(0, 2); J.aiguillage = false; finBonus(J.id); }
   const props = melanger([Q.bonne, ...fausses]);
   J.courant = { n: J.n, qid, bonne: props.indexOf(Q.bonne), reduite, envoi: maintenant() };
-  fb.set(r(`parties/${S.p}/q/${J.id}`), { n: J.n, texte: Q.question, props, nbOk: nbOk(E, qid), seuil: E.seuil });
+  fb.set(r(`parties/${S.p}/q/${J.id}`), { n: J.n, texte: Q.question, props });
 }
 
 /**
@@ -672,7 +654,6 @@ function reduireCourante(J) {
   envoyerQuestion(J, c.qid);
 }
 
-function nbOk(E, qid) { return (E.ok[qid]?.size || 0) + (E.extra[qid] || 0); }
 
 function surReponse(id, v) {
   const J = S.joueurs[id];
@@ -691,16 +672,19 @@ function surReponse(id, v) {
   const juste = Number(v.choix) === bonne;
   journaliser(J, E, Q, juste, v, envoi);
   const st = (S.stats[qid] = S.stats[qid] || { ok: 0, ko: 0 });
-  let voieLibre = false, carte = null;
+  let fois = 0, carte = null;
   if (juste) {
     st.ok++;
     J.score++;
+    J.bonnesPartie++;
     J.rates.delete(qid);
-    if (E.restantes.has(qid)) {
-      E.ok[qid].add(id);
-      if (E.tgvFin > maintenant()) E.extra[qid]++;          // TGV : la bonne réponse compte double
-      if (J.doubleVoie) { E.extra[qid] = E.seuil; J.doubleVoie = false; finBonus(id); } // Double voie
-      if (nbOk(E, qid) >= E.seuil) { E.restantes.delete(qid); E.acquises.add(qid); E.gares++; voieLibre = true; alimenter(E); }
+    if (J.reserve.delete(qid)) {
+      J.reussies.add(qid);
+      // Chaque bonne réponse rapporte à l'équipe. TGV et Double voie ajoutent chacun une fois la mise.
+      fois = 1 + (E.tgvFin > maintenant() ? 1 : 0) + (J.doubleVoie ? 1 : 0);
+      if (J.doubleVoie) { J.doubleVoie = false; finBonus(id); }
+      E.gares += fois;
+      E.pts += fois / Math.max(1, membres(E).length); // joueurs connectés à cet instant : un retardataire n'avantage pas l'équipe
     }
     liberer(E, id); // Arrêt absolu d'un coéquipier levé par cette bonne réponse
     // Une carte toutes les 3 bonnes réponses ; 2 seulement avec Correspondance (sans nouvelle Correspondance dans l'offre).
@@ -713,7 +697,7 @@ function surReponse(id, v) {
     }
   } else {
     st.ko++; // l'erreur compte toujours dans le classement des questions difficiles, même rattrapée
-    E.koManche = E.koManche || {}; E.koManche[qid] = (E.koManche[qid] || 0) + 1; // reprise à la manche suivante
+    J.koManche[qid] = (J.koManche[qid] || 0) + 1; // reprise à la manche suivante
     J.rates.add(qid);
     // Annonce anticipée : la même question est rejouée aussitôt, sans la proposition choisie.
     if (J.annonce && S.statut === "en_cours") {
@@ -725,18 +709,13 @@ function surReponse(id, v) {
       return;
     }
   }
-  fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste, bonne, explication: Q.explication || "", voieLibre, carte });
+  fb.set(r(`parties/${S.p}/ret/${id}`), { n: v.n, juste, bonne, explication: Q.explication || "", fois, carte });
   fb.set(r(`parties/${S.p}/joueurs/${id}/score`), J.score);
   verifierPalier(E, id);
   majAide(E);
   ecrireEquipes();
   majPistes();
   distribuer(id);
-  if (voieLibre) relancerAttentes(E);
-}
-
-function relancerAttentes(E) {
-  for (const [id, J] of Object.entries(S.joueurs)) if (J.equipe === E.i && J.enLigne && !J.courant) distribuer(id);
 }
 
 // ---------------------------------------------------------------- 7. Cartes individuelles
@@ -1133,7 +1112,7 @@ function construirePistes() {
       <div><div class="score"></div><div class="etats"></div></div>`;
     const nom = d.querySelector(".nom");
     nom.textContent = `${e.forme} ${e.nom}`; nom.style.color = e.couleur;
-    d.querySelector(".info").textContent = e.seuil > 1 ? `${e.nbTel} téléphones · une question rapporte des points quand ${e.seuil} d'entre eux y ont bien répondu` : `${e.nbTel} téléphone${e.nbTel > 1 ? "s" : ""} · chaque bonne réponse rapporte des points`;
+    d.querySelector(".info").textContent = `${e.nbTel} téléphone${e.nbTel > 1 ? "s" : ""}`;
     d.querySelector(".train").append(convoiEl(e.couleur, e.nbTel, doubles));
     const voie = d.querySelector(".voie");
     for (let k = 1; k <= 9; k++) {
@@ -1144,7 +1123,7 @@ function construirePistes() {
     }
     c.append(d);
   }
-  $("aide-course").textContent = "Une question rapporte des points à l'équipe quand assez de ses téléphones y ont bien répondu : plus l'équipe répond juste, plus elle marque vite. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
+  $("aide-course").textContent = "Chaque bonne réponse rapporte des points à l'équipe ; les petites et les grandes équipes sont à égalité. Chaque manche est un match : points remis à zéro au départ, l'équipe en tête arrive au terminus à la fin de la manche. Sous chaque équipe, les signaux sont les paliers (bonnes réponses par téléphone) : quand tous les téléphones de l'équipe l'ont atteint, le signal passe au vert et l'équipe vote une carte d'équipe.";
   majPistes();
 }
 
@@ -1169,7 +1148,7 @@ function majPistes() {
     majConvoi(e, d, t);
     d.querySelectorAll(".gare").forEach((g, k) => g.classList.toggle("passee", (k + 1) / 10 <= pos));
     d.querySelector(".score").textContent = `${points(e).toFixed(1)} pts`;
-    d.querySelector(".score").title = `${e.gares} question(s) réussie(s) par l'équipe`;
+    d.querySelector(".score").title = `${e.gares} bonne(s) réponse(s) de l'équipe (doublées comprises)`;
     // Voie des paliers : remplie jusqu'à la progression de l'équipe ; signaux vert (franchi), jaune (prochain), gris.
     const nPal = S.paliers.length;
     d.querySelector(".pal-rempli").style.width = `${(Math.min(1, (e.palier + (e.palier < nPal ? flamme(e) : 0)) / nPal) * 100).toFixed(1)}%`;
@@ -1569,7 +1548,7 @@ function journaliser(J, E, Q, juste, v, envoi) {
   if (E.tgvFin > t) effets.push("E2");
   if (E.tunnelFin > t) effets.push("E1");
   S.journal.push([new Date(t).toISOString(), S.p, S.manche, Math.round((S.dureeMs - resteMs()) / 1000), E.nom, E.nbTel, J.num,
-    Q.id, Q.niveau, Q.prio ? "oui" : "non", E.reprises?.has(Q.id) ? "oui" : "non", juste ? "oui" : "non",
+    Q.id, Q.niveau, Q.prio ? "oui" : "non", J.reprises.has(Q.id) ? "oui" : "non", juste ? "oui" : "non",
     Number.isFinite(v.d) ? v.d : "", envoi ? t - envoi : "", effets.join(" ")]);
   if (S.journal.length > JOURNAL_MAX) S.journal.splice(0, S.journal.length - JOURNAL_MAX);
   if (++S.journalNouveau >= 20) sauverJournal();

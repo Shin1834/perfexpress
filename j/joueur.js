@@ -1,8 +1,8 @@
-// PERFexpress — page du téléphone (un binôme ou un joueur seul).
+// PERFexpress — page du téléphone (un joueur).
 import { fb, r } from "../js/firebase.js";
 import {
   EQUIPES, PALIERS, CARTES, AVERTISSEMENT_MS, CHOIX_CARTE_MS,
-  idAleatoire, signal, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
+  idAleatoire, rangTexte, lire, ecrire, debloquerSon, son as sonBrut,
   traitsVitesse, flammeHTML, majFlamme, majCompte, COURANTE, melanger, podiumEl, spriteSVG, SPRITE_LOCO
 } from "../js/commun.js";
 
@@ -190,17 +190,10 @@ function afficherQuestion(q, reaffiche = false) {
   montrer("e-question");
   $("e-retour").classList.add("cache");
   if (q.frein) {
-    $("q-signal").replaceChildren();
-    $("q-signal-msg").textContent = "";
     $("q-texte").textContent = "Freinage d'urgence… une autre question arrive.";
     $("q-props").replaceChildren();
     return;
   }
-  const sig = signal(q.nbOk || 0, q.seuil || 1);
-  const sp = $("q-signal");
-  sp.replaceChildren(...[0, 1].map((k) => { const i = document.createElement("i"); if (sig.feux[k]) i.className = sig.feux[k]; return i; }));
-  sp.title = sig.nom;
-  $("q-signal-msg").textContent = sig.message || sig.nom;
   $("q-texte").textContent = q.texte;
   const zone = $("q-props");
   const boutons = q.props.map((txt, k) => {
@@ -262,7 +255,7 @@ function afficherRetour(v) {
   const t = $("retour-titre");
   t.textContent = v.juste ? "✓ Bonne réponse" : "✗ Ce n'était pas ça";
   t.className = v.juste ? "juste" : "faux";
-  $("retour-voie").textContent = v.voieLibre ? "🟢 Signal franchi : votre équipe marque des points !" : "";
+  $("retour-voie").textContent = v.fois > 1 ? `⚡ Votre bonne réponse compte ${v.fois === 2 ? "double" : "triple"} !` : "";
   $("retour-explication").textContent = v.explication || "";
   $("e-retour").classList.remove("cache");
   $("choix-cartes").classList.add("cache");
@@ -799,8 +792,6 @@ function arreterEffets() {
   ["voile-effet", "voile-vote", "fx-perso", "fx-equipe", "fx-bonus", "fx-vote", "aide", "e-retour", "choix-cartes"].forEach((id) => $(id).classList.add("cache"));
   $("q-texte").textContent = "Fin de la manche.";
   $("q-props").replaceChildren();
-  $("q-signal").replaceChildren();
-  $("q-signal-msg").textContent = "";
   $("annonce").classList.remove("montre");
 }
 

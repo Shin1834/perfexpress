@@ -42,7 +42,7 @@ export const CARTES = {
   // Textes validés le 13/12 (tendance plutôt que formule) : carte = au choix, subi = bandeau de celui qui reçoit l'effet.
   B1: { nom: "Sillon prioritaire", type: "bonus", carte: "Votre prochaine question n'aura que 3 propositions.", subi: "Prochaine question : 3 propositions." },
   B2: { nom: "Tunnel court", type: "bonus", duree: 30000, carte: "Aucun malus ne peut vous toucher (30 s).", subi: "Aucun malus ne peut vous toucher." },
-  B3: { nom: "Double voie", type: "bonus", carte: "Votre prochaine bonne réponse fait gagner des points tout de suite, sans attendre vos coéquipiers.", subi: "Prochaine bonne réponse : des points tout de suite." },
+  B3: { nom: "Double voie", type: "bonus", carte: "Votre prochaine bonne réponse compte double.", subi: "Prochaine bonne réponse : compte double." },
   B4: { nom: "Annonce anticipée", type: "bonus", carte: "Si vous vous trompez à la prochaine question, vous rejouez.", subi: "Prochaine erreur : vous rejouez." },
   B5: { nom: "Correspondance", type: "bonus", carte: "Votre prochaine carte arrive après 2 bonnes réponses au lieu de 3.", subi: "Prochaine carte après 2 bonnes réponses." },
   B6: { nom: "Secours", type: "bonus", duree: 30000, carte: "Libère un coéquipier gêné par un malus (30 s).", subi: "Prêt à libérer le prochain coéquipier gêné." },
@@ -85,18 +85,6 @@ export function melanger(t) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-}
-
-/**
- * Aspect du signal affiché avec la question, selon le nombre de bonnes réponses
- * encore nécessaires pour retirer la question (le seuil varie de 1 à 4).
- */
-export function signal(nbOk, seuil) {
-  const reste = seuil - nbOk;
-  if (reste <= 1) return { nom: "Avertissement", feux: ["jaune"], message: "Votre bonne réponse permet de franchir le prochain signal !" };
-  if (reste === 2) return { nom: "Sémaphore", feux: ["rouge"], message: "" };
-  if (reste === 3) return { nom: "Carré", feux: ["rouge", "rouge"], message: "" };
-  return { nom: "Signal éteint", feux: [], message: "" };
 }
 
 /** Affiche une durée en mm:ss. */
