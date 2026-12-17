@@ -24,6 +24,8 @@ const PALIERS_NIVEAU = [
   { jusqua: Infinity, niveaux: ["M", "D"] }
 ];
 const MALUS_EQUIPE_MAX_PAR_MIN = 2;
+const RESERVE_MIN = 7;        // questions en jeu au minimum dans une équipe (17/12)
+const ECART_RETOUR = 4;       // autres questions à voir avant le retour d'une question ratée (17/12)
 
 const S = {
   p: null, cle: null, statut: "config",
@@ -339,7 +341,7 @@ function ecouter() {
       let J = S.joueurs[id];
       if (!J) {
         J = S.joueurs[id] = {
-          id, score: 0, n: 0, courant: null, rates: new Set(), dernier: null,
+          id, score: 0, n: 0, courant: null, rates: new Set(),
           malus: 0, fxFin: 0, fxN: 0, protegeFin: 0, aiguillage: false, doubleVoie: false, annonce: false, correspondance: false, secoursFin: 0, versCarte: 0, fxCode: null, offre: null, offreN: 0, cf: false, compte: {}
         };
         if (!v.num) { v.num = S.prochainNum++; fb.set(r(`parties/${S.p}/joueurs/${id}/num`), v.num); }
@@ -393,7 +395,7 @@ function demarrer() {
     e.seuil = Math.min(S.seuilMax, n);
     membres(e).sort((a, b) => a.num - b.num).forEach((J, k) => { J.wagon = k; });
     // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée.
-    e.fenetre = Math.min(S.banque.length, Math.max(3, Math.round(n * 1.5)));
+    e.fenetre = Math.min(S.banque.length, Math.max(RESERVE_MIN, Math.round(n * 1.5)));
     e.curseurs = { F: 0, M: 0, D: 0 };
     alimenter(e);
   }
@@ -444,7 +446,7 @@ function mancheSuivante() {
    * ne lui reviennent pas (E.acquises).
    */
   for (const [id, J] of Object.entries(S.joueurs)) {
-    J.score = 0; J.base = 0; J.versCarte = 0; J.dernier = null; J.compte = {};
+    J.score = 0; J.base = 0; J.versCarte = 0; J.compte = {};
     fb.update(r(`parties/${S.p}/joueurs/${id}`), { score: 0, base: 0 });
   }
   for (const E of S.equipes) {
@@ -626,12 +628,18 @@ function distribuer(id) {
     fb.set(r(`parties/${S.p}/q/${id}`), { n: J.n, attente: true });
     return;
   }
-  // Les questions ratées par ce téléphone reviennent plus souvent ; pas deux fois de suite la même.
-  const poids = dispo.map((q) => (q === J.dernier && dispo.length > 1 ? 0 : J.rates.has(q) ? 3 : 1));
+  // Une question déjà vue par ce téléphone ne revient qu'après ECART_RETOUR autres questions ; si aucune ne convient
+  // (petite banque), on prend la plus ancienne. Ensuite, les questions ratées sont tirées plus souvent.
+  J.tirage = (J.tirage || 0) + 1;
+  J.vues = J.vues || {};
+  const ecart = (q) => (J.vues[q] ? J.tirage - J.vues[q] - 1 : Infinity);
+  let choix = dispo.filter((q) => ecart(q) >= ECART_RETOUR);
+  if (!choix.length) choix = [dispo.reduce((a, b) => (ecart(b) > ecart(a) ? b : a))];
+  const poids = choix.map((q) => (J.rates.has(q) ? 3 : 1));
   let x = Math.random() * poids.reduce((a, b) => a + b, 0);
-  let qid = dispo[dispo.length - 1];
-  for (let k = 0; k < dispo.length; k++) { x -= poids[k]; if (x < 0) { qid = dispo[k]; break; } }
-  J.dernier = qid;
+  let qid = choix[choix.length - 1];
+  for (let k = 0; k < choix.length; k++) { x -= poids[k]; if (x < 0) { qid = choix[k]; break; } }
+  J.vues[qid] = J.tirage;
   J.ancien = null;
   envoyerQuestion(J, qid);
 }
