@@ -26,6 +26,7 @@ const PALIERS_NIVEAU = [
 const MALUS_EQUIPE_MAX_PAR_MIN = 2;
 const RESERVE_MIN = 7;        // questions en jeu au minimum dans une équipe (17/12)
 const ECART_RETOUR = 4;       // autres questions à voir avant le retour d'une question ratée (17/12)
+const PLACES_SIMPLES = 5;     // au-delà, une voiture pour deux joueurs sur le grand écran (17/12)
 
 const S = {
   p: null, cle: null, statut: "config",
@@ -265,6 +266,7 @@ function afficherAccueil() {
 
 function majAccueil() {
   if (S.statut !== "accueil") return;
+  const doubles = voituresDoubles();
   let total = 0;
   S.equipes.forEach((e) => {
     const c = document.querySelector(`.equipe-accueil[data-equipe="${e.i}"]`);
@@ -272,7 +274,7 @@ function majAccueil() {
     const m = Object.values(S.joueurs).filter((j) => j.equipe === e.i && j.enLigne);
     total += m.length;
     c.querySelector(".nb-connectes").textContent = m.length;
-    majQuai(c, e, m.slice().sort((a, b) => (a.num || 0) - (b.num || 0)));
+    majQuai(c, e, m.slice().sort((a, b) => (a.num || 0) - (b.num || 0)), doubles);
     const ul = c.querySelector("ul");
     ul.replaceChildren(...m.map((j) => { const li = document.createElement("li"); li.textContent = `n° ${j.num || "…"} — ${j.pseudo || "Sans nom"}`; return li; }));
   });
@@ -394,7 +396,7 @@ function demarrer() {
     e.actif = true;
     e.nbTel = n;
     e.seuil = Math.min(S.seuilMax, n);
-    membres(e).sort((a, b) => a.num - b.num).forEach((J, k) => { J.wagon = k; });
+    membres(e).sort((a, b) => b.num - a.num).forEach((J, k) => { J.wagon = k; }); // même place qu'à l'accueil
     // Pool « glissant » : quelques questions en jeu à la fois ; chaque question acquise est remplacée.
     e.fenetre = Math.min(S.banque.length, Math.max(RESERVE_MIN, Math.round(n * 1.5)));
     e.curseurs = { F: 0, M: 0, D: 0 };
@@ -1115,6 +1117,7 @@ function evenement(texte) {
 
 function construirePistes() {
   const c = $("pistes");
+  const doubles = S.equipes.some((e) => e.actif && e.nbTel > PLACES_SIMPLES);
   c.replaceChildren();
   for (const e of S.equipes) {
     if (!e.actif) continue;
@@ -1129,7 +1132,7 @@ function construirePistes() {
     const nom = d.querySelector(".nom");
     nom.textContent = `${e.forme} ${e.nom}`; nom.style.color = e.couleur;
     d.querySelector(".info").textContent = e.seuil > 1 ? `${e.nbTel} téléphones · une question rapporte des points quand ${e.seuil} d'entre eux y ont bien répondu` : `${e.nbTel} téléphone${e.nbTel > 1 ? "s" : ""} · chaque bonne réponse rapporte des points`;
-    d.querySelector(".train").append(convoiEl(e.couleur, e.nbTel));
+    d.querySelector(".train").append(convoiEl(e.couleur, e.nbTel, doubles));
     const voie = d.querySelector(".voie");
     for (let k = 1; k <= 9; k++) {
       const g = document.createElement("span");
@@ -1197,22 +1200,46 @@ const SPRITE_PASSAGER = { tete: [[3, 2], [4, 2], [3, 3], [4, 3]], corps: [[2, 4]
   brasB: [[6, 4], [6, 3], [6, 2], [6, 1], [6, 0], [6, -1]], mainB: [[5, -2], [6, -2], [6, -3]] };
 
 function pixels(liste, couleur) { return liste.map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${couleur}"/>`).join(""); }
-function wagonEl(passager = false) {
+/**
+ * Voiture d'un joueur. Au-delà de PLACES_SIMPLES joueurs dans une équipe (17/12), une voiture compte deux places :
+ * moitie = "g" ou "d" ne dessine que cette moitié (une fenêtre), et les effets d'un joueur ne touchent qu'elle.
+ */
+function dessinWagon(passager, moitie) {
+  const lignes = moitie ? SPRITE_WAGON.map((l) => (moitie === "g" ? l.slice(0, 9) : l.slice(9))) : SPRITE_WAGON;
+  if (!passager) return spriteSVG(lignes);
+  const p = pixels(SPRITE_PASSAGER.corps, COULEURS.p) + pixels(SPRITE_PASSAGER.tete, COULEURS.h)
+    + `<g class="bras-a">${pixels(SPRITE_PASSAGER.brasA, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainA, COULEURS.h)}</g>`
+    + `<g class="bras-b">${pixels(SPRITE_PASSAGER.brasB, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainB, COULEURS.h)}</g>`;
+  return spriteSVG(lignes, moitie === "d" ? `<g transform="translate(1 0)">${p}</g>` : p, 4);
+}
+function wagonEl(passager = false, moitie = "") {
   const w = document.createElement("span");
-  w.className = "wagon";
-  w.innerHTML = passager
-    ? spriteSVG(SPRITE_WAGON, pixels(SPRITE_PASSAGER.corps, COULEURS.p) + pixels(SPRITE_PASSAGER.tete, COULEURS.h)
-      + `<g class="bras-a">${pixels(SPRITE_PASSAGER.brasA, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainA, COULEURS.h)}</g>`
-      + `<g class="bras-b">${pixels(SPRITE_PASSAGER.brasB, COULEURS.p)}${pixels(SPRITE_PASSAGER.mainB, COULEURS.h)}</g>`, 4)
-    : spriteSVG(SPRITE_WAGON);
+  w.className = "wagon" + (moitie ? ` demi-${moitie}` : "");
+  w.innerHTML = dessinWagon(passager, moitie);
   return w;
 }
-/** Train : n wagons (un par téléphone) puis la locomotive, en tête à droite. */
-function convoiEl(couleur, n) {
+/** Nombre impair de joueurs : moitié sans joueur en queue de train (ce n'est pas une « .wagon » : aucun effet ne la vise). */
+function placeVideEl() {
+  const v = document.createElement("span");
+  v.className = "place-vide demi-g";
+  v.innerHTML = dessinWagon(false, "g");
+  return v;
+}
+/** Même règle pour toutes les équipes : sinon 6 joueurs feraient un train plus court que 5. */
+function voituresDoubles() {
+  const n = {};
+  for (const J of Object.values(S.joueurs)) if (J.enLigne) n[J.equipe] = (n[J.equipe] || 0) + 1;
+  return Math.max(0, ...Object.values(n)) > PLACES_SIMPLES;
+}
+/** Moitié occupée par la k-ième place en partant de la queue, sur n (les paires se comptent depuis la locomotive). */
+const moitieDe = (k, n) => ((n - 1 - k) % 2 === 0 ? "d" : "g");
+/** Train : n places (une par téléphone) puis la locomotive, en tête à droite. */
+function convoiEl(couleur, n, doubles = false) {
   const c = document.createElement("div");
   c.className = "convoi";
   c.style.color = couleur;
-  for (let k = 0; k < n; k++) c.append(wagonEl());
+  if (doubles && n % 2) c.append(placeVideEl());
+  for (let k = 0; k < n; k++) c.append(wagonEl(false, doubles ? moitieDe(k, n) : ""));
   const l = document.createElement("span");
   l.className = "loco";
   l.innerHTML = spriteSVG(SPRITE_LOCO);
@@ -1220,36 +1247,49 @@ function convoiEl(couleur, n) {
   return c;
 }
 
-/** Accueil : un wagon par téléphone connecté ; le passager fait coucou à son arrivée. */
-function majQuai(c, e, m) {
+/** Accueil : une place par téléphone connecté ; le passager fait coucou à son arrivée. m trié par numéro. */
+function majQuai(c, e, m, doubles) {
   const quai = c.querySelector(".quai");
   let conv = quai.querySelector(".convoi");
   if (!conv) { conv = convoiEl(e.couleur, 0); quai.append(conv); }
-  const ids = new Set(m.map((j) => j.id));
-  conv.querySelectorAll(".wagon").forEach((w) => { if (!ids.has(w.dataset.id)) w.remove(); });
-  for (const J of m) {
-    const deja = [...conv.querySelectorAll(".wagon")].find((w) => w.dataset.id === J.id);
-    if (deja) {
-      const b = deja.querySelector(".bulle");
-      if (b) b.textContent = b.title = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
-      continue;
+  const avant = new Map([...conv.querySelectorAll(".wagon")].map((w) => [w.dataset.id, w]));
+  const ordre = m.slice().reverse(); // premier arrivé juste derrière la locomotive
+  const n = ordre.length;
+  const places = ordre.map((J, k) => {
+    const moitie = doubles ? moitieDe(k, n) : "";
+    let w = avant.get(J.id);
+    if (!w) {
+      w = wagonEl(true, moitie);
+      w.dataset.id = J.id;
+      w.classList.add("arrivee", "coucou");
+      // La bulle du pseudo reste jusqu'au départ : chacun vérifie que son pseudo apparaît bien.
+      const b = document.createElement("span");
+      b.className = "bulle";
+      w.append(b);
+      setTimeout(() => w.classList.remove("coucou", "arrivee"), 4000);
+      son("juste");
+    } else if ((w.dataset.moitie || "") !== moitie) {
+      w.querySelector("svg").outerHTML = dessinWagon(true, moitie);
+      w.classList.remove("demi-g", "demi-d");
+      if (moitie) w.classList.add(`demi-${moitie}`);
     }
-    const w = wagonEl(true);
-    w.dataset.id = J.id;
-    w.classList.add("arrivee", "coucou");
-    conv.prepend(w);
-    // La bulle du pseudo reste jusqu'au départ : chacun vérifie que son pseudo apparaît bien.
-    const b = document.createElement("span");
-    b.className = "bulle";
-    b.textContent = `👋 ${J.pseudo || "n° " + (J.num || "…")}`;
-    b.title = b.textContent;
-    w.append(b);
-    setTimeout(() => w.classList.remove("coucou", "arrivee"), 4000);
-    son("juste");
-  }
-  const n = conv.querySelectorAll(".wagon").length;
+    w.dataset.moitie = moitie;
+    const b = w.querySelector(".bulle");
+    b.textContent = b.title = J.pseudo || "n° " + (J.num || "…");
+    return w;
+  });
+  if (doubles && n % 2) places.unshift(placeVideEl());
+  const loco = conv.querySelector(".loco");
+  // On ne touche au DOM que si la composition change (sinon les animations d'arrivée repartiraient).
+  const cle = ordre.map((J) => J.id).join() + doubles;
+  if (conv.dataset.cle !== cle) { conv.dataset.cle = cle; conv.replaceChildren(...places, loco); }
   // Taille d'un pixel : le plus gros possible tant que le train tient dans la carte (pixels entiers, rendu net).
-  quai.style.setProperty("--px", `${Math.max(1, Math.min(5, Math.floor(250 / (n * 19 + 22))))}px`);
+  const voitures = doubles ? Math.ceil(n / 2) : n;
+  const px = Math.max(1, Math.min(5, Math.floor(((quai.clientWidth || 260) - 10) / (voitures * 19 + 22))));
+  quai.style.setProperty("--px", `${px}px`);
+  // Pseudos en diagonale : police réglée sur l'écart entre deux places pour que deux bulles ne se touchent pas.
+  const ecart = px * (doubles ? 9 : 19);
+  quai.style.setProperty("--bulle", `${Math.max(9, Math.min(17, Math.floor((ecart * 0.79 - 4) / 1.1)))}px`);
 }
 
 function piste(i) { return document.querySelector(`.piste[data-equipe="${i}"]`); }
